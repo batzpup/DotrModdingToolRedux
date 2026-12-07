@@ -1086,6 +1086,19 @@ public class EditorWindow
             return;
         }
 
+        List<string> failingRituals = RitualData.GetFailingRituals(_gameplayPatchesWindow.bRitualVariableSacrifices);
+        if (failingRituals.Count > 0)
+        {
+            _modalPopup.Show($"These rituals will always fail:\n{string.Join("\n", failingRituals)}\n\nThey have a None sacrifice but the [Duel] 1-3 sacrifices patch is off, or every sacrifice is None.\nSave anyway?",
+                "Ritual Warning", () => SaveChangesConfirmed(saveStrings), ImGuiModalPopup.ShowType.YesNo);
+            return;
+        }
+
+        SaveChangesConfirmed(saveStrings);
+    }
+
+    void SaveChangesConfirmed(bool saveStrings)
+    {
         _generalEditorWindow.DeckEditorWindow.SaveAllDecks();
         _generalEditorWindow.MapEditorWindow.SaveAllMaps();
         _cardEditorWindow.SaveCardChanges();
@@ -1106,6 +1119,7 @@ public class EditorWindow
         Task.Run(async () => { await dataAccess.SaveImageData(); });
 
         dataAccess.SaveEffectData(Effects.MonsterEffectBytes, Effects.MagicEffectBytes);
+        dataAccess.SaveRitualData();
         _fusionEditorWindow.SaveFusionChanges();
         UserSettings.SaveSettings();
 
@@ -1201,6 +1215,7 @@ public class EditorWindow
         dataAccess.LoadMonsterEquipCardData();
         dataAccess.LoadCardDeckLeaderAbilities();
         dataAccess.LoadEffectData();
+        dataAccess.LoadRitualData();
         dataAccess.LoadLeaderThresholdData();
         dataAccess.LoadFusionData();
         dataAccess.LoadEnchantData();

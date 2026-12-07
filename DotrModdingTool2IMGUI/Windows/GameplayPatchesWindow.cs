@@ -86,6 +86,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSaveMusic;
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
+    [JsonInclude] public bool bRitualVariableSacrifices;
     [JsonInclude] public bool bInvertMonsterBattleWithButtonPress;
 
     [JsonInclude] public int CurrentRule;
@@ -787,6 +788,12 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Exodia's win condition works from Hand, not on the Field");
         }
+
+        ImGui.Checkbox("[Duel] Rituals can require 1-3 sacrifices", ref bRitualVariableSacrifices);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Ritual sacrifice slots can be set to None, so a ritual can need 1, 2 or 3 sacrifices");
+        }
         
         // Option Management
         
@@ -1049,6 +1056,7 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         bSandBoxMode = new SandboxModePatch().IsApplied();
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
+        bRitualVariableSacrifices = new RitualVariableSacrifices().IsApplied();
         bInvertMonsterBattleWithButtonPress = new InvertMonsterBattleWithButtonPress().IsApplied();
         ReadValuesFromIso();
         ReadAiPatches();
@@ -1243,6 +1251,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AllKindsExtraCardLeaderAbility().ApplyOrRemove(bAllKindsExtraSlots);
         new DcRuleChanges().Apply((DcRules)CurrentRule);
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
+        new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
 
         ApplyValuePatches();
 
@@ -1900,6 +1909,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bSandBoxMode", out e)) bSandBoxMode = e.GetBoolean();
         if (root.TryGetProperty("bInvertMonsterBattleWithButtonPress", out e)) bInvertMonsterBattleWithButtonPress = e.GetBoolean();
         if (root.TryGetProperty("bExodiaFromHand", out e)) bExodiaFromHand = e.GetBoolean();
+        if (root.TryGetProperty("bRitualVariableSacrifices", out e)) bRitualVariableSacrifices = e.GetBoolean();
         if (root.TryGetProperty("bCustomResources", out e)) bCustomResources = e.GetBoolean();
 
         if (root.TryGetProperty("CurrentRule", out e)) CurrentRule = e.GetInt32();
