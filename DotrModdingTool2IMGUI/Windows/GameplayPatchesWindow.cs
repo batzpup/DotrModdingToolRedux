@@ -640,8 +640,14 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.EndTooltip();
         }
         
+        ImGui.Checkbox("[General] Load missing card art", ref bOnDemandCardArt);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Cards that are in neither deck nor the PicPack list load their picture when first shown in a duel");
+        }
+
         // Insert any other General, non-AI patch
-        
+
         // Handles separation so Render() keeps clean
         ImGui.Dummy(GMPPad);
     }
@@ -783,12 +789,6 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.InputInt("##terrainBuff", ref terrainBuffAmount, 100);
         }
         
-        ImGui.Checkbox("[Duel] Load missing card art", ref bOnDemandCardArt);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Cards that are in neither deck nor the PicPack list load their picture when first shown in a duel");
-        }
-
         ImGui.Checkbox("[Duel] Exodia from Hand", ref bExodiaFromHand);
         if (ImGui.IsItemHovered())
         {
