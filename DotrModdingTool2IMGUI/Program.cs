@@ -30,10 +30,21 @@ class Program
         };
         Raylib.SetTraceLogLevel(TraceLogLevel.None);
         Raylib.SetConfigFlags(ConfigFlags.ResizableWindow);
-        int screenWidth = 1920;
-        int screenHeight = 1080;
 
-        Raylib.InitWindow(screenWidth, screenHeight, "Dotr Modding Tools");
+        /* Scaling the window on the monitor size for compatibility ;
+           Raylib does not properly call window size before InitWindow. */
+        Raylib.InitWindow(0, 0, "DotR Modding Tool Redux");
+        int monitorWidth = Raylib.GetMonitorWidth(Raylib.GetCurrentMonitor());
+        int monitorHeight = Raylib.GetMonitorHeight(Raylib.GetCurrentMonitor());
+        int screenWidth  = monitorWidth * 2 / 3;   // 1920x1080 > 1280x720
+        int screenHeight = monitorHeight * 2 / 3;
+        int screenXPos = monitorWidth * 1 / 6;     // Monitor screen center
+        int screenYPos = monitorHeight * 1 / 6;
+        Raylib.SetWindowSize(screenWidth, screenHeight);
+        Raylib.SetWindowPosition(screenXPos, screenYPos);
+        // Scaling minimum size as a bonus.
+        Raylib.SetWindowMinSize(screenWidth / 2, screenHeight / 2);
+        
         Raylib.SetExitKey(KeyboardKey.Null);
         Image iconImage = ImageHelper.LoadImageRaylib("Images.redRoseLeader.png");
         Raylib.SetWindowIcon(iconImage);
@@ -43,7 +54,7 @@ class Program
         rlImGui.Setup(true);
         FontManager.LoadFonts();
         rlImGui.ReloadFonts();
-        Raylib.MaximizeWindow();
+        //Raylib.MaximizeWindow();
         GlobalImages.Instance.LoadAllImages();
 
         
@@ -53,7 +64,9 @@ class Program
         {
             if (UserSettings.performanceMode)
             {
-                int targetFps = Raylib.IsWindowFocused() || ImGui.IsAnyItemHovered() ? Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor()) : 30;
+                // Support for like, PAL CRT stuff, in case
+                int monitorFps = Raylib.GetMonitorRefreshRate(Raylib.GetCurrentMonitor());
+                int targetFps = Raylib.IsWindowFocused() || ImGui.IsAnyItemHovered() ? monitorFps : Math.Min(monitorFps/2, 30);
 
                 if (targetFps != lastFps)
                 {
@@ -67,22 +80,49 @@ class Program
                 screenHeight = Raylib.GetScreenHeight();
                 Raylib.SetWindowSize(screenWidth, screenHeight);
             }
-            if (Raylib.IsKeyPressed(KeyboardKey.Enter) && (Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt)))
+
+            if (Raylib.IsKeyPressed(KeyboardKey.Enter) &&
+                (Raylib.IsKeyDown(KeyboardKey.LeftAlt) || Raylib.IsKeyDown(KeyboardKey.RightAlt)))
             {
-                int display = Raylib.GetCurrentMonitor();
-                if (Raylib.IsWindowFullscreen())
+                if (Raylib.IsKeyDown(KeyboardKey.LeftControl) || Raylib.IsKeyDown(KeyboardKey.RightControl))
                 {
-                   Raylib.SetWindowSize(screenWidth, screenHeight);
-                    //Raylib.SetWindowSize(1920, 1080); 
+                    // Ctrl+Alt+Enter : Maximize AND Full Screen
+                    
+                    // Avoid stacking glitches with Maximize alone below
+                    if (Raylib.IsWindowMaximized())
+                    {
+                        Raylib.RestoreWindow();
+                    }
+                    
+                    // Process Full Screen into Maximize together, separately from Window Size
+                    if (Raylib.IsWindowFullscreen())
+                    {
+                        //Undo Full Screen mode, THEN Restore Size
+                        Raylib.ToggleFullscreen();
+                        Raylib.RestoreWindow();
+                        Raylib.SetWindowSize(screenWidth, screenHeight);
+                    }
+                    else
+                    {
+                        //Max Screen Size, then go Full Screen mode
+                        Raylib.SetWindowSize(monitorWidth, monitorHeight);
+                        Raylib.ToggleFullscreen();
+                        Raylib.MaximizeWindow();
+                    }
                 }
                 else
                 {
-                    Raylib.SetWindowSize(Raylib.GetMonitorWidth(display), Raylib.GetMonitorHeight(display));
-                  // Raylib.SetWindowSize(1920, 1080);
+                    // Alt+Enter : Maximize only
+                    if (Raylib.IsWindowMaximized())
+                    {
+                        Raylib.RestoreWindow();
+                    }
+                    else
+                    {
+                        Raylib.MaximizeWindow();
+                    }
                 }
-                Raylib.ToggleFullscreen();
             }
-
 
             Raylib.BeginDrawing();
             Raylib.ClearBackground(Color.DarkGray);

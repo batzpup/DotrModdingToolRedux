@@ -24,10 +24,11 @@ public class EditorWindow
     public static bool Disabled = false;
     float disabledTimer = 0;
     float maxDisabledTime = 30;
+    private static float buttonDownscaleFactor = 1.2f;
 
     public static Vector2 AspectRatio
     {
-        get { return ImGui.GetWindowSize() / new Vector2(2560, 1351f); }
+        get { return ImGui.GetWindowSize() / new Vector2(1920 * buttonDownscaleFactor, 1080 * buttonDownscaleFactor); }
     }
 
     float buttonWidthScaled = 200f;
@@ -35,7 +36,7 @@ public class EditorWindow
     float buttonSpacingScaled = 10f;
 
 
-    EnemyEditorWindow _enemyEditorWindow;
+    GeneralEditorWindow _generalEditorWindow;
     CardEditorWindow _cardEditorWindow;
     GameplayPatchesWindow _gameplayPatchesWindow;
     FusionEditorWindow _fusionEditorWindow;
@@ -47,8 +48,8 @@ public class EditorWindow
     TextEffectDemoWindow _textEffectDemoWindow;
 #endif
 
-    bool isCreditsOpen = false;
-
+    // Allows editors, like Map Editor, to get Credits status
+    public static bool isCreditsOpen = false;
 
     //Data Access
     DataAccess dataAccess = DataAccess.Instance;
@@ -67,7 +68,15 @@ public class EditorWindow
         FillWidth = true
     };
 
-
+    TextEffect sppCreditEffect = new TextEffect
+    {
+        Source = ColourSource.Gradient,
+        Stops = new[]
+            { new Vector4(256f / 256f, 72f / 256f, 206f / 256f, 1.00f), new Vector4(218f / 256f, 218f / 256f, 20f / 256f, 1.00f) },
+        Speed = 0.480f,
+        Spread = 0.078f,
+    };
+    
     TextEffect woomyEffect = TextEffect.Gradient(GuiColour.LancasterRed.value, GuiColour.YorkistBlue.value) with {
         Wave = WaveShape.Hold,
         Easing = Easing.Smoothstep,
@@ -91,10 +100,10 @@ public class EditorWindow
     public EditorWindow()
     {
         //  PrintEmbeddedResources();
-        io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard | ImGuiConfigFlags.DpiEnableScaleFonts | ImGuiConfigFlags.DpiEnableScaleViewports;
 
+        io.ConfigFlags |= ImGuiConfigFlags.DpiEnableScaleFonts | ImGuiConfigFlags.DpiEnableScaleViewports;
 
-        _enemyEditorWindow = new EnemyEditorWindow(FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 26));
+        _generalEditorWindow = new GeneralEditorWindow(FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 26));
         _cardEditorWindow = new CardEditorWindow();
         _gameplayPatchesWindow = new GameplayPatchesWindow();
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
@@ -103,10 +112,10 @@ public class EditorWindow
         }
         _fusionEditorWindow = new FusionEditorWindow();
 
-        _randomiserWindow = new RandomiserWindow(_enemyEditorWindow);
+        _randomiserWindow = new RandomiserWindow(_generalEditorWindow);
         _stringEditorWindow = new StringEditorWindow();
-        _enemyEditorWindow.DeckEditorWindow.ViewCardInEditor += ViewCardInEditor;
-        _fusionEditorWindow.Init(_enemyEditorWindow.DeckEditorWindow.ViewCardInEditor);
+        _generalEditorWindow.DeckEditorWindow.ViewCardInEditor += ViewCardInEditor;
+        _fusionEditorWindow.Init(_generalEditorWindow.DeckEditorWindow.ViewCardInEditor);
         _imageEditorWindow = new ImageEditorWindow();
 #if DEBUG
         _textEffectDemoWindow = new TextEffectDemoWindow(mainFont);
@@ -217,18 +226,23 @@ public class EditorWindow
             ImGui.BeginDisabled();
             disabledTimer += ImGui.GetIO().DeltaTime;
         }
-        ImGui.Text($"FPS: {ImGui.GetIO().Framerate.ToString()}");
+        // Locale Management : Force '.', also get rid of float-irrelevant digits
+        ImGui.Text($"FPS: {(ImGui.GetIO().Framerate).ToString("0.000").Replace(',','.')}");
         if (DataAccess.Instance.IsIsoLoaded)
         {
             ImGui.PushFont(FontManager.GetBestFitFont("Vanilla Iso"));
             string hash = DataAccess.Instance.CurrentHash;
-            if (!DataAccess.Instance.IsVanillaSize || (hash != String.Empty && hash != DataAccess.VanillaHash))
-            {
-                ImGui.TextColored(new GuiColour(Color.Crimson).value, "Modded ISO");
-            }
-            else if (hash == String.Empty)
+            
+            /* See "Reverting fix for Vanilla Size check, as MD5 is now used in Snapshots."
+             * We basically want top priority on "Calculating Hash" now, so we know when to Snapshot.
+             * IsVanillaSize remains a legit check. */
+            if (hash == String.Empty)
             {
                 ImGui.Text("Calculating Hash");
+            }
+            else if (!DataAccess.Instance.IsVanillaSize || (hash != String.Empty && hash != DataAccess.VanillaHash))
+            {
+                ImGui.TextColored(new GuiColour(Color.Crimson).value, "Modded ISO");
             }
             else
             {
@@ -243,7 +257,7 @@ public class EditorWindow
         {
             if (ImGui.BeginMenu("File"))
             {
-                if (ImGui.MenuItem("Open Iso"))
+                if (ImGui.MenuItem("Open ISO"))
                 {
                     OpenIso();
                 }
@@ -252,17 +266,15 @@ public class EditorWindow
                     ImGui.BeginTooltip();
                     ImGui.Text("Ctrl + O");
                     ImGui.EndTooltip();
-
                 }
+
                 ImGui.Spacing();
 
-                if (!dataAccess.IsIsoLoaded)
-                {
-                    ImGui.BeginDisabled();
-                }
+                ImGui.BeginDisabled(!dataAccess.IsIsoLoaded);
+
                 if (ImGui.BeginMenu("Save"))
                 {
-                    if (ImGui.MenuItem("Save data"))
+                    if (ImGui.MenuItem("Save Data"))
                     {
                         if (dataAccess.IsIsoLoaded)
                         {
@@ -273,15 +285,16 @@ public class EditorWindow
                             _modalPopup.Show("No ISO open to save to");
                         }
                     }
-                    ImGui.Spacing();
-
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();
-                        ImGui.Text("Saves all non string data");
+                        ImGui.Text("Saves all non-String data");
                         ImGui.Text("Ctrl + S");
                         ImGui.EndTooltip();
                     }
+
+                    ImGui.Spacing();
+
                     if (ImGui.MenuItem("Save Strings"))
                     {
                         if (dataAccess.IsIsoLoaded)
@@ -293,14 +306,16 @@ public class EditorWindow
                             _modalPopup.Show("No ISO open to save to");
                         }
                     }
-                    ImGui.Spacing();
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();
-                        ImGui.Text("Saves string changes");
+                        ImGui.Text("Saves String changes");
                         ImGui.EndTooltip();
                     }
-                    if (ImGui.MenuItem("Save all data"))
+                    
+                    ImGui.Spacing();
+
+                    if (ImGui.MenuItem("Save ALL"))
                     {
                         if (dataAccess.IsIsoLoaded)
                         {
@@ -311,20 +326,18 @@ public class EditorWindow
                             _modalPopup.Show("No ISO open to save to");
                         }
                     }
-                    ImGui.Spacing();
-
                     if (ImGui.IsItemHovered())
                     {
                         ImGui.BeginTooltip();
-                        ImGui.Text("Saves data including strings");
+                        ImGui.Text("Saves data including Strings");
                         ImGui.Text("Ctrl + Alt + S");
                         ImGui.EndTooltip();
                     }
+
                     ImGui.EndMenu();
                 }
 
-
-                if (ImGui.MenuItem("Print passwords"))
+                if (ImGui.MenuItem("Print Passwords"))
                 {
                     if (dataAccess.IsIsoLoaded)
                     {
@@ -332,71 +345,93 @@ public class EditorWindow
                     }
                     else
                     {
-                        _modalPopup.Show("No ISO open to save to");
+                        _modalPopup.Show("No ISO open to print Passwords from");
                     }
                 }
+
                 ImGui.Spacing();
-                if (dataAccess.IsIsoLoaded)
+
+                if (ImGui.BeginMenu("Changelog"))
                 {
-                    if (ImGui.BeginMenu("Changelog"))
+                    /* Moving Auto Changelog to Options.
+                     * It turns out it does have an effect when Loading an ISO,
+                     * but it cannot toggle on/off before actually Loading an ISO.
+                     * (It was totally invisible before ; it remains disabled here, including Tooltip.) */
+
+                    if (ImGui.MenuItem("Take Old Snapshot"))
                     {
-                        if (ImGui.MenuItem("Auto Changelog", null, ref UserSettings.AutoChangelog))
+                        // Now required. May happen if rushing Open ISO into Take Snapshot within seconds.
+                        // Pretty rare outside of Vanilla though, and cashed back later on anyway. See "Generate Changelog".
+                        if (DataAccess.Instance.CurrentHash == String.Empty)
                         {
+                            _modalPopup.Show("Calculating MD5 hash data.\nPlease wait for calculation to finish, then try again.");
                         }
-                        if (ImGui.MenuItem("Take old snapshot"))
+                        else
                         {
                             ChangelogManager.OldSnapshot = new ModSnapshot();
                         }
-                        if (ImGui.MenuItem("Take new snapshot"))
-                        {
+                    }
 
+                    if (ImGui.MenuItem("Take New Snapshot"))
+                    {
+                        // Rare, but required. See "Old Snapshot".
+                        if (DataAccess.Instance.CurrentHash == String.Empty)
+                        {
+                            _modalPopup.Show("Calculating MD5 hash data.\nPlease wait for calculation to finish, then try again.");
+                        }
+                        else
+                        {
                             ChangelogManager.NewSnapshot = new ModSnapshot();
                         }
-                        if (ImGui.MenuItem("Generate Changelog"))
-                        {
-                            if (ChangelogManager.OldSnapshot is null)
-                            {
-                                _modalPopup.Show("No old snapshot");
-
-                            }
-                            else
-                            {
-                                if (ChangelogManager.NewSnapshot is null)
-                                {
-                                    ChangelogManager.NewSnapshot = new ModSnapshot();
-                                }
-                                DataAccess.Instance.GetMd5Hash();
-                                string changelogText = ChangelogManager.FormatResultsAsString(ChangelogManager.CompareAll());
-                                Console.WriteLine("Passed Comparison");
-                                File.WriteAllText($"Logs/Changelog_{DataAccess.Instance.CurrentHash}.txt", changelogText);
-                                _ = Task.Run(async () =>
-                                {
-                                    try
-                                    {
-                                        Disabled = true;
-                                        _modalPopup.Show("Generating MD5 hash and logs", "Saving");
-
-
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Console.WriteLine($"MD5 hash failed (also written to log): {ex}");
-                                    }
-                                    finally
-                                    {
-                                        Disabled = false;
-                                    }
-                                });
-
-                            }
-
-
-                        }
-                        ImGui.EndMenu();
                     }
-                    ImGui.Spacing();
+
+                    if (ImGui.MenuItem("Generate Changelog"))
+                    {
+                        if (ChangelogManager.OldSnapshot is null)
+                        {
+                            _modalPopup.Show("Old Snapshot is missing");
+                        }
+                        /* There is a flaw in that Snapshots are persistent during a session ;
+                         * asking for a Changelog with a null NewSnapshot is a bad pattern,
+                         * and it will give unexpected results when opening multiple ISOs.
+                         * That said, if you really know what you're doing, it's a non-issue,
+                         * as actual file name bugs are now fixed, so it can't overwrite another ISO's log.
+                         * Leaving the check below like this so it's easy to comment out - at your own risk. */
+                        else if (ChangelogManager.NewSnapshot is null)
+                        {
+                            _modalPopup.Show("New Snapshot is missing");
+                        }
+                        else
+                        {
+                            // Fallback behavior ; check warning above
+                            if (ChangelogManager.NewSnapshot is null)
+                            {
+                                ChangelogManager.NewSnapshot = new ModSnapshot();
+                            }
+                            
+                            // Superfast Changelog time, shrunk beyond 90%.
+                            // The older code wasn't truly async - but we honestly no longer even need going async
+                            string changelogText =
+                                ChangelogManager.FormatResultsAsString(ChangelogManager.CompareAll());
+                            Console.WriteLine("Passed Comparison");
+                            File.WriteAllText($"Logs/Changelog_{ChangelogManager.NewSnapshot.SnapshotHash}-{ChangelogManager.OldSnapshot.SnapshotHash}.txt",
+                                changelogText);
+                            _modalPopup.Show("Changelog saved in Logs :\n" +
+                                             ChangelogManager.NewSnapshot.SnapshotHash + "\nfrom " +
+                                             ChangelogManager.OldSnapshot.SnapshotHash, "Changelog");
+                        }
+                    }
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.BeginTooltip();
+                        ImGui.Text("Compare Old and New Snapshots");
+                        ImGui.EndTooltip();
+                    }
+
+                    ImGui.EndMenu();
                 }
 
+                ImGui.Spacing();
 
                 if (ImGui.BeginMenu("Import"))
                 {
@@ -416,6 +451,7 @@ public class EditorWindow
                             }
                         }
                     }
+
                     if (ImGui.MenuItem("Import Card Data"))
                     {
                         DialogResult result = Dialog.FileOpen("csv");
@@ -428,6 +464,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to card data");
                         }
                     }
+
                     if (ImGui.MenuItem("Import Fusion Data"))
                     {
                         DialogResult result = Dialog.FileOpen("csv");
@@ -445,6 +482,7 @@ public class EditorWindow
                             }
                         }
                     }
+
                     if (ImGui.MenuItem("Import Maps"))
                     {
                         var result = Dialog.FileOpen("txt");
@@ -470,6 +508,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to import randomiser settings");
                         }
                     }
+
                     if (ImGui.MenuItem("Import Patches"))
                     {
                         var result = Dialog.FileOpen("json");
@@ -482,9 +521,10 @@ public class EditorWindow
                             _modalPopup.Show("Failed to import patches");
                         }
                     }
-                    ImGui.EndMenu();
 
+                    ImGui.EndMenu();
                 }
+
                 if (ImGui.BeginMenu("Export"))
                 {
                     if (ImGui.MenuItem("Export Strings"))
@@ -499,6 +539,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export strings");
                         }
                     }
+
                     if (ImGui.MenuItem("Export Card Data"))
                     {
                         DialogResult result = Dialog.FileSave("csv");
@@ -512,6 +553,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export card data ");
                         }
                     }
+
                     if (ImGui.MenuItem("Export Fusion Data"))
                     {
                         DialogResult result = Dialog.FileSave("csv");
@@ -525,6 +567,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export fusion csv");
                         }
                     }
+
                     if (ImGui.MenuItem("Export Maps"))
                     {
                         var result = Dialog.FileSave("txt");
@@ -537,6 +580,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export map text file");
                         }
                     }
+
                     if (ImGui.MenuItem("Export Randomiser Settings"))
                     {
                         var result = Dialog.FileSave("json");
@@ -549,6 +593,7 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export randomiser settings");
                         }
                     }
+
                     if (ImGui.MenuItem("Export Patches"))
                     {
                         var result = Dialog.FileSave("json");
@@ -561,62 +606,92 @@ public class EditorWindow
                             _modalPopup.Show("Failed to export patches");
                         }
                     }
+
                     ImGui.EndMenu();
                 }
 
-                if (!dataAccess.IsIsoLoaded)
-                {
-                    ImGui.EndDisabled();
-                }
+                ImGui.EndDisabled();
+
                 ImGui.EndMenu();
             }
-            if (ImGui.MenuItem("Toggle Image tooltips", null, ref UserSettings.ToggleImageTooltips))
-            {
-
-            }
+            
             ImGui.Spacing();
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.Text("Show Images when hovering over items");
-                ImGui.Text("Ctrl + T");
-                ImGui.EndTooltip();
 
-            }
-
-            ImGui.MenuItem("Performance Mode", null, ref UserSettings.performanceMode);
-            if (ImGui.IsItemHovered())
+            if (ImGui.BeginMenu("Options"))
             {
-                ImGui.BeginTooltip();
-                ImGui.Text("Caps the framerate to 30fps when the window isnt focused\nor an item isnt hovered");
-                ImGui.Text("Ctrl + P");
-                ImGui.EndTooltip();
+                if (ImGui.MenuItem("Toggle Image tooltips", null, ref UserSettings.ToggleImageTooltips))
+                {
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text("Show Images when hovering over items");
+                    ImGui.Text("Ctrl + T");
+                    ImGui.EndTooltip();
+                }
+
+                ImGui.Spacing();
+
+                if (ImGui.MenuItem("Performance Mode", null, ref UserSettings.performanceMode)) 
+                {
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text("Caps the framerate to 30fps when the window is not focused\nand no item is hovered");
+                    ImGui.Text("Ctrl + P");
+                    ImGui.EndTooltip();
+                }
+
+                ImGui.Spacing();
+                
+                if (ImGui.MenuItem("Use original Strings", null, ref UserSettings.UseDefaultNames))
+                {
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text("Shows Vanilla texts in editors rather than current ones\n" +
+                               "for cards and characters");
+                    ImGui.Text("Ctrl + D");
+                    ImGui.EndTooltip();
+                }
+                
+                ImGui.Spacing();
+                
+                if (ImGui.MenuItem("Use original Images", null, ref UserSettings.UseOriginalImages))
+                {
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text("Shows Vanilla images in editors rather than current ones");
+                    ImGui.Text("Ctrl + I");
+                    ImGui.EndTooltip();
+                }
+
+                ImGui.Spacing();
+                
+                if (ImGui.MenuItem("Auto Changelog", null, ref UserSettings.AutoChangelog))
+                {
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.BeginTooltip();
+                    ImGui.Text("Create Changelog files when Saving modifications");
+                    ImGui.Text("Automatically assigns Old Snapshots when Loading ISOs");
+                    ImGui.Text("Automatically assigns New Snapshots when Saving ISOs");
+                    ImGui.EndTooltip();
+                }
+                
+                ImGui.EndMenu();
             }
+            
             ImGui.Spacing();
-            if (ImGui.MenuItem("Use original strings", null, ref UserSettings.UseDefaultNames))
-            {
-
-            }
-            ImGui.Spacing();
-            if (ImGui.MenuItem("Use original Images", null, ref UserSettings.UseOriginalImages))
-            {
-
-            }
-            ImGui.Spacing();
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.BeginTooltip();
-                ImGui.Text("Show the games default text for cards and characters");
-                ImGui.Text("Ctrl + D");
-                ImGui.EndTooltip();
-
-            }
-
-            ImGui.Spacing();
+            
             if (ImGui.MenuItem("Credits"))
             {
                 isCreditsOpen = true;
-
             }
             if (isCreditsOpen)
             {
@@ -635,13 +710,11 @@ public class EditorWindow
                 if (ImGui.Selectable("Blayr: Original modding tool developer", false,
                         ImGuiSelectableFlags.AllowDoubleClick))
                 {
-
                     OpenUrl("https://github.com/Blayr");
                 }
                 if (ImGui.Selectable("This tool is heavily based on Blayr's original tool", false,
                         ImGuiSelectableFlags.AllowDoubleClick))
                 {
-
                     OpenUrl("https://github.com/Blayr/DOTR-Modding-Tool");
                 }
 
@@ -660,26 +733,45 @@ public class EditorWindow
                 {
                     OpenUrl("https://github.com/rjoken");
                 }
+
+                /* Uncomment when SP Wave 3 (Fusion Engine) is up
+                if (ImGui.Selectable("StarlightPhoenix: SPEX Mod Author ; Fusion Engine and some Patches", false, ImGuiSelectableFlags.AllowDoubleClick))
+                {
+                    OpenUrl("https://www.youtube.com/@StarlightPhoenixProject");
+                }
+                */
+
                 if (ImGui.Selectable("LordMewTwo73 for the text editing capability", false, ImGuiSelectableFlags.AllowDoubleClick))
                 {
                     OpenUrl("https://github.com/LordMewtwo73/YGO-DOTR-Text-Editor");
                 }
+                
                 ImGui.Separator();
-
                 ImGui.TextColored(new GuiColour(Color.Cyan).value, "Code Contributors:");
+
                 if (ImGui.Selectable("hippochan", false, ImGuiSelectableFlags.AllowDoubleClick))
                 {
                     OpenUrl("https://github.com/rjoken");
                 }
 
-
+                if (ImGui.Selectable("StarlightPhoenix", false, ImGuiSelectableFlags.AllowDoubleClick))
+                {
+                    OpenUrl("https://codeberg.org/StarlightPhoenixProject");
+                }
+                
                 ImGui.Text("MonoCh");
+
                 ImGui.Text("Blayr");
+
                 ImGui.Separator();
                 ImGui.TextColored(new GuiColour(Color.MediumSpringGreen).value, "Testers:");
+                
+                TextRenderer.Text("StarlightPhoenix", sppCreditEffect);
+
                 TextRenderer.Text("Woomy", woomyEffect);
 
                 ImGui.Spacing();
+                
                 if (ImGui.Button("Close"))
                 {
                     isCreditsOpen = false;
@@ -832,6 +924,10 @@ public class EditorWindow
         {
             UserSettings.UseDefaultNames = !UserSettings.UseDefaultNames;
         }
+        else if (ImGui.Shortcut(ImGuiKey.ModCtrl | ImGuiKey.I, ImGuiInputFlags.RouteGlobal))
+        {
+            UserSettings.UseOriginalImages = !UserSettings.UseOriginalImages;
+        }
         else if (ImGui.Shortcut(ImGuiKey.ModCtrl | ImGuiKey.U, ImGuiInputFlags.RouteGlobal))
         {
             Task.Run(async () =>
@@ -897,7 +993,7 @@ public class EditorWindow
         switch (currentMode)
         {
             case EditorContentMode.EnemyEditor:
-                _enemyEditorWindow.Render();
+                _generalEditorWindow.Render();
                 break;
             case EditorContentMode.CardEditor:
                 _cardEditorWindow.Render();
@@ -946,7 +1042,13 @@ public class EditorWindow
                 DataAccess.Instance.CurrentHash = String.Empty;
                 LoadDataFromIso();
                 UserSettings.LastIsoPath = Path.GetDirectoryName(isoPath);
-                if (DataAccess.Instance.IsVanillaSize)
+                
+                /* Reverting fix for Vanilla Size check, as MD5 is now used in Snapshots,
+                 * and Superfast Changelog otherwise would break on custom-sized mods.
+                 * Since the latter actually already exist, they are trivially more likely
+                 * than a potential illegitimate MD5 collision resulting from that. */
+                //if (DataAccess.Instance.IsVanillaSize)
+                if (true)
                 {
                     _ = Task.Run(async () =>
                     {
@@ -984,8 +1086,8 @@ public class EditorWindow
             return;
         }
 
-        _enemyEditorWindow.DeckEditorWindow.SaveAllDecks();
-        _enemyEditorWindow.MapEditorWindow.SaveAllMaps();
+        _generalEditorWindow.DeckEditorWindow.SaveAllDecks();
+        _generalEditorWindow.MapEditorWindow.SaveAllMaps();
         _cardEditorWindow.SaveCardChanges();
         _gameplayPatchesWindow.ApplyPatches();
 
@@ -1009,10 +1111,16 @@ public class EditorWindow
 
         if (UserSettings.AutoChangelog)
         {
+            // TODO : Auto Changelog can't catch String changes, since they're saved async.
             DataAccess.Instance.GetMd5Hash();
             ChangelogManager.NewSnapshot = new ModSnapshot();
             string changelogText = ChangelogManager.FormatResultsAsString(ChangelogManager.CompareAll());
             File.WriteAllText($"Logs/Changelog_{DataAccess.Instance.CurrentHash}.txt", changelogText);
+        }
+        else
+        {
+            // Fix MD5 calculation not updating when Saving
+            Task.Run(async () => { await DataAccess.Instance.GetMd5HashAsync(); });
         }
 
         if (saveStrings)
@@ -1024,13 +1132,11 @@ public class EditorWindow
             printComplete();
         }
 
-
-
     }
 
     void printComplete()
     {
-        if (!_enemyEditorWindow.DeckEditorWindow.modalPopup.showErrorPopup)
+        if (!_generalEditorWindow.DeckEditorWindow.modalPopup.showErrorPopup)
         {
             if (dataAccess.AllImagesLoaded)
             {
@@ -1084,9 +1190,9 @@ public class EditorWindow
         dataAccess.LoadEnemyAIData();
         dataAccess.LoadDecksData();
         dataAccess.LoadDestinyDrawCards();
-        _enemyEditorWindow.MapEditorWindow.LoadMapData();
-        _enemyEditorWindow.MapEditorWindow.LoadTreasureCardData();
-        _enemyEditorWindow.DeckEditorWindow.UpdateDeckData();
+        _generalEditorWindow.MapEditorWindow.LoadMapData();
+        _generalEditorWindow.MapEditorWindow.LoadTreasureCardData();
+        _generalEditorWindow.DeckEditorWindow.UpdateDeckData();
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             _musicEditorWindow.LoadMusicFromIso();
