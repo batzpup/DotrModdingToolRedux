@@ -86,6 +86,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSaveMusic;
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
+    [JsonInclude] public bool bRitualVariableSacrifices;
     [JsonInclude] public bool bOnDemandCardArt;
     [JsonInclude] public bool bInvertMonsterBattleWithButtonPress;
 
@@ -640,14 +641,8 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.EndTooltip();
         }
         
-        ImGui.Checkbox("[General] Load missing card art", ref bOnDemandCardArt);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Cards that are in neither deck nor the PicPack list load their picture when first shown in a duel");
-        }
-
         // Insert any other General, non-AI patch
-
+        
         // Handles separation so Render() keeps clean
         ImGui.Dummy(GMPPad);
     }
@@ -1057,6 +1052,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         bSandBoxMode = new SandboxModePatch().IsApplied();
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
         bOnDemandCardArt = new OnDemandCardArt().IsApplied();
+        bRitualVariableSacrifices = new RitualVariableSacrifices().IsApplied();
         bInvertMonsterBattleWithButtonPress = new InvertMonsterBattleWithButtonPress().IsApplied();
         ReadValuesFromIso();
         ReadAiPatches();
@@ -1252,6 +1248,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new DcRuleChanges().Apply((DcRules)CurrentRule);
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
         new OnDemandCardArt().ApplyOrRemove(bOnDemandCardArt);
+        new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
 
         ApplyValuePatches();
 
@@ -1910,6 +1907,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bInvertMonsterBattleWithButtonPress", out e)) bInvertMonsterBattleWithButtonPress = e.GetBoolean();
         if (root.TryGetProperty("bExodiaFromHand", out e)) bExodiaFromHand = e.GetBoolean();
         if (root.TryGetProperty("bOnDemandCardArt", out e)) bOnDemandCardArt = e.GetBoolean();
+        if (root.TryGetProperty("bRitualVariableSacrifices", out e)) bRitualVariableSacrifices = e.GetBoolean();
         if (root.TryGetProperty("bCustomResources", out e)) bCustomResources = e.GetBoolean();
 
         if (root.TryGetProperty("CurrentRule", out e)) CurrentRule = e.GetInt32();

@@ -63,6 +63,10 @@ class CardEditorWindow : IImGuiWindow
     string currentMonsterEffectText = String.Empty;
     bool showMonsterEditNote = true;
 
+    SearchMode[] ritualSearchModes = RitualData.SacrificeSearchModes.Keys.ToArray();
+    string[] ritualSearchModeNames = RitualData.SacrificeSearchModes.Values.ToArray();
+    string ritualCardFilterText = "";
+
     private int? scrollToIndex;
 
     // Image Scaling
@@ -495,6 +499,15 @@ class CardEditorWindow : IImGuiWindow
                 if (ImGui.BeginTabItem("Effect"))
                 {
                     RenderEffects();
+                    ImGui.EndTabItem();
+                }
+            }
+
+            if (currentCardConst.CardKind.isRitual())
+            {
+                if (ImGui.BeginTabItem("Ritual"))
+                {
+                    RenderRitualEditor();
                     ImGui.EndTabItem();
                 }
             }
@@ -1170,7 +1183,7 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.PopStyleColor();
                 ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.CornflowerBlue).value);
                 ImGui.TextWrapped(
-                    "Second Note:\nRitual card materials are hardcoded there is no support for changing them at the moment just the resulting monster");
+                    "Second Note:\nRitual sacrifices and result monsters are edited in the Ritual tab of the ritual card");
                 ImGui.PopStyleColor();
                 ImGui.Separator();
 
@@ -1291,6 +1304,177 @@ class CardEditorWindow : IImGuiWindow
             ImGui.EndTabBar();
         }
 
+    }
+
+    void RenderRitualEditor()
+    {
+        if (!RitualData.IsEditableRitual(currentCardIndex))
+        {
+            ImGui.TextColored(new GuiColour(Color.Orange).value, "Only the original ritual cards can have their sacrifices edited");
+            return;
+        }
+        if (currentCardConst.EffectId == 0xffff || currentCardConst.EffectId >= Effects.NonMonsterEffectsList.Count)
+        {
+            ImGui.TextColored(new GuiColour(Color.Orange).value, "This ritual has no magic effect so it has no result monster");
+            return;
+        }
+
+        Effect ritualEffect = Effects.NonMonsterEffectsList[currentCardConst.EffectId];
+        int[] sacrifices = RitualData.Sacrifices[currentCardIndex - RitualData.RitualCardStartIndex];
+
+        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.CornflowerBlue).value);
+        ImGui.TextWrapped(
+            "Note:\nAll three requirements must be filled by three different monsters you control (leaders never count), otherwise the ritual card is used up and nothing is summoned.\nThe weakest combination (lowest AP + DP) is sacrificed");
+        ImGui.PopStyleColor();
+        int sharedEffectCount = CardConstant.List.Count(c => c.CardKind.Id / 32 != 0 && c.EffectId == currentCardConst.EffectId);
+        if (sharedEffectCount > 1)
+        {
+            ImGui.TextColored(new GuiColour(Color.Orange).value,
+                $"The result monster is stored in magic effect {currentCardConst.EffectId} which is shared by {sharedEffectCount} cards");
+        }
+        ImGui.Separator();
+
+        ImGui.Text("Result Monster");
+        int resultId = ritualEffect.EffectDataLower;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        if (RenderRitualCardCombo("##RitualResult", ref resultId))
+        {
+            ritualEffect.EffectDataLower = (ushort)resultId;
+            ritualEffect.EffectDataUpper = 0;
+        }
+        ImGui.Image(GlobalImages.Instance.OriginalCards[Card.cardNameList[resultId].Default], ImageHelper.DefaultImageSize * 0.85f);
+        ImGui.Separator();
+
+        if (!GameplayPatchesWindow.Instance.bRitualVariableSacrifices && sacrifices.Contains(RitualData.NoneSacrifice))
+        {
+            ImGui.TextColored(new GuiColour(Color.Red).value, "This ritual has a None sacrifice but the [Duel] 1-3 sacrifices patch is off, so it will always fail");
+        }
+
+        if (ImGui.BeginTable("RitualSacrifices", 3, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+        {
+            ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed);
+            ImGui.TableSetupColumn("Requirement", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch);
+            ImGui.TableHeadersRow();
+            for (int i = 0; i < RitualData.SacrificeCount; i++)
+            {
+                SearchMode searchMode = RitualData.GetSearchMode(sacrifices[i]);
+                int parameter = RitualData.GetParameter(sacrifices[i]);
+                int searchModeIndex = Array.IndexOf(ritualSearchModes, searchMode);
+
+                ImGui.TableNextRow();
+                ImGui.TableSetColumnIndex(0);
+                ImGui.Text($"Sacrifice {i + 1}");
+
+                ImGui.TableSetColumnIndex(1);
+                bool isNone = sacrifices[i] == RitualData.NoneSacrifice;
+                string previewName = isNone ? "None" : searchModeIndex >= 0 ? ritualSearchModeNames[searchModeIndex] : "Unknown";
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+                if (ImGui.BeginCombo($"##RitualSearchMode{i}", previewName))
+                {
+                    int otherNoneCount = sacrifices.Where((s, j) => j != i && s == RitualData.NoneSacrifice).Count();
+                    bool allowNone = GameplayPatchesWindow.Instance.bRitualVariableSacrifices && otherNoneCount < RitualData.SacrificeCount - 1;
+                    ImGui.BeginDisabled(!allowNone);
+                    if (ImGui.Selectable("None", isNone))
+                    {
+                        sacrifices[i] = RitualData.NoneSacrifice;
+                    }
+                    ImGui.EndDisabled();
+                    if (!allowNone && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                    {
+                        ImGui.SetTooltip("Needs the [Duel] 1-3 sacrifices patch, and at least one sacrifice must remain");
+                    }
+                    for (int m = 0; m < ritualSearchModes.Length; m++)
+                    {
+                        SearchMode mode = ritualSearchModes[m];
+                        bool blocked = RitualData.IsSingleUse(mode) && sacrifices.Where((s, j) => j != i && RitualData.GetSearchMode(s) == mode).Any();
+                        ImGui.BeginDisabled(blocked);
+                        if (ImGui.Selectable(ritualSearchModeNames[m], !isNone && searchModeIndex == m))
+                        {
+                            sacrifices[i] = RitualData.CreateSacrifice(mode, 0);
+                        }
+                        ImGui.EndDisabled();
+                    }
+                    ImGui.EndCombo();
+                }
+                if (ImGui.IsItemHovered() && RitualData.IsSingleUse(searchMode))
+                {
+                    ImGui.SetTooltip("Only ever matches one card, so it can only be used in one slot per ritual");
+                }
+
+                ImGui.TableSetColumnIndex(2);
+                ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+                if (RitualData.GetSearchMode(sacrifices[i]) == SearchMode.CardNumberMatchesExtraData)
+                {
+                    if (RenderRitualCardCombo($"##RitualSacrificeCard{i}", ref parameter))
+                    {
+                        sacrifices[i] = RitualData.CreateSacrifice(SearchMode.CardNumberMatchesExtraData, parameter);
+                    }
+                }
+                else if (RitualData.UsesValue(RitualData.GetSearchMode(sacrifices[i])))
+                {
+                    if (ImGui.InputInt($"##RitualSacrificeValue{i}", ref parameter, 100))
+                    {
+                        parameter = Math.Clamp(parameter, 0, 9999);
+                        sacrifices[i] = RitualData.CreateSacrifice(RitualData.GetSearchMode(sacrifices[i]), parameter);
+                    }
+                }
+                else
+                {
+                    ImGui.Text("-");
+                }
+            }
+            ImGui.EndTable();
+        }
+    }
+
+    bool RenderRitualCardCombo(string label, ref int cardIndex)
+    {
+        bool changed = false;
+        if (cardIndex < 0 || cardIndex >= Card.cardNameList.Length)
+        {
+            cardIndex = 0;
+        }
+        if (ImGui.BeginCombo(label, Card.cardNameList[cardIndex].Current))
+        {
+            bool justOpened = ImGui.IsWindowAppearing();
+            if (justOpened)
+            {
+                ritualCardFilterText = "";
+                ImGui.SetKeyboardFocusHere();
+            }
+            ImGui.InputText($"{label}Search", ref ritualCardFilterText, 64);
+
+            for (int i = 0; i < CardConstant.List.Count; i++)
+            {
+                ModdedStringName cardName = Card.cardNameList[i];
+                if (!CardConstant.List[i].CardKind.isMonster() ||
+                    !cardName.Current.Contains(ritualCardFilterText, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                bool isSelected = cardIndex == i;
+                if (ImGui.Selectable($"{cardName.Current}##{label}{i}", isSelected))
+                {
+                    cardIndex = i;
+                    changed = true;
+                }
+                if (isSelected && justOpened)
+                {
+                    ImGui.SetScrollHereY();
+                }
+                if (ImGui.IsItemHovered() && UserSettings.ToggleImageTooltips)
+                {
+                    GlobalImgui.RenderTooltipCardImage(cardName.Default);
+                }
+            }
+            ImGui.EndCombo();
+        }
+        if (ImGui.IsItemHovered())
+        {
+            GlobalImgui.RenderTooltipCardImage(Card.cardNameList[cardIndex].Default);
+        }
+        return changed;
     }
 
     void HideEffectWarning()
