@@ -86,6 +86,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSaveMusic;
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
+    [JsonInclude] public bool bUnifiedEffects;
     [JsonInclude] public bool bInvertMonsterBattleWithButtonPress;
 
     [JsonInclude] public int CurrentRule;
@@ -787,6 +788,12 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Exodia's win condition works from Hand, not on the Field");
         }
+
+        ImGui.Checkbox("[Duel] Unified Monster and Magic Effects", ref bUnifiedEffects);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Lets monster effect slots use magic effects. Work in progress.\nCurrently: a Flip effect can use Reveal Hand, MNFF, Swap ATK/DEF, Buff DEF, Magic Drain,\nEarthshaker and Flip & Spellbind (0x1D 0x20 0x21 0x22 0x27 0x28 0x49), resolved like the spell.\nThe monster is included in its own targets when the target settings match it.");
+        }
         
         // Option Management
         
@@ -1049,6 +1056,8 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         bSandBoxMode = new SandboxModePatch().IsApplied();
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
+        bUnifiedEffects = new UnifiedEffects().IsApplied();
+        EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
         bInvertMonsterBattleWithButtonPress = new InvertMonsterBattleWithButtonPress().IsApplied();
         ReadValuesFromIso();
         ReadAiPatches();
@@ -1243,6 +1252,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AllKindsExtraCardLeaderAbility().ApplyOrRemove(bAllKindsExtraSlots);
         new DcRuleChanges().Apply((DcRules)CurrentRule);
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
+        new UnifiedEffects().ApplyOrRemove(bUnifiedEffects);
 
         ApplyValuePatches();
 
@@ -1900,6 +1910,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bSandBoxMode", out e)) bSandBoxMode = e.GetBoolean();
         if (root.TryGetProperty("bInvertMonsterBattleWithButtonPress", out e)) bInvertMonsterBattleWithButtonPress = e.GetBoolean();
         if (root.TryGetProperty("bExodiaFromHand", out e)) bExodiaFromHand = e.GetBoolean();
+        if (root.TryGetProperty("bUnifiedEffects", out e)) bUnifiedEffects = e.GetBoolean();
         if (root.TryGetProperty("bCustomResources", out e)) bCustomResources = e.GetBoolean();
 
         if (root.TryGetProperty("CurrentRule", out e)) CurrentRule = e.GetInt32();

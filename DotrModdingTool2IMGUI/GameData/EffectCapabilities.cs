@@ -54,6 +54,18 @@ public static class EffectCapabilities
             0x2A, 0x29),
     };
 
+    /// <summary>
+    /// Spell-only ids the UnifiedEffects patch sends from Ta_Manage_ActEfc to Ta_Do_Magic.
+    /// Must match BRIDGED_IDS in docs/unified-effects/tools/build_flip_bridge.py.
+    /// </summary>
+    static readonly HashSet<EffectId> flipBridgeIds = Ids(0x1D, 0x20, 0x21, 0x22, 0x27, 0x28, 0x49);
+
+    /// <summary>
+    /// Cached state of the UnifiedEffects patch in the loaded ISO. Set where gameplay patches are read from
+    /// and written to the ISO, so the editor never reads the file per frame.
+    /// </summary>
+    public static bool UnifiedEffectsApplied { get; set; }
+
     static readonly Dictionary<(EffectContext, EffectId), string> caveats = new Dictionary<(EffectContext, EffectId), string> {
         [(EffectContext.Magic, (EffectId)0x04)] =
             "Destruction with Data Upper 0x12 (row/column) only works on Raigeki and Harpie's Feather Duster; on other cards it fizzles.",
@@ -104,7 +116,16 @@ public static class EffectCapabilities
         {
             return EffectSupport.NotUsedByContext;
         }
-        return handled[context].Contains(effect.EffectId) ? EffectSupport.Handled : EffectSupport.NotHandled;
+        if (handled[context].Contains(effect.EffectId) || IsBridged(context, effect))
+        {
+            return EffectSupport.Handled;
+        }
+        return EffectSupport.NotHandled;
+    }
+
+    static bool IsBridged(EffectContext context, Effect effect)
+    {
+        return UnifiedEffectsApplied && context == EffectContext.MonsterFlip && flipBridgeIds.Contains(effect.EffectId);
     }
 
     /// <summary>One-line explanation for the editor, or null when there is nothing to say.</summary>
@@ -117,6 +138,10 @@ public static class EffectCapabilities
         if (caveats.TryGetValue((context, effect.EffectId), out string? caveat))
         {
             return caveat;
+        }
+        if (IsBridged(context, effect))
+        {
+            return "Resolved as a spell by the Unified Monster and Magic Effects patch. The monster is included in its own targets when the target settings match it.";
         }
         switch (GetSupport(context, effect))
         {
