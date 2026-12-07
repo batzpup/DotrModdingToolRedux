@@ -875,6 +875,11 @@ class CardEditorWindow : IImGuiWindow
                                     case 0:
                                         ImGui.Text(
                                             $"{Effects.NonMonsterEffectsList[currentCardConst.EffectId].effectName} : {(int)Effects.NonMonsterEffectsList[currentCardConst.EffectId].EffectId}");
+                                        EffectContext? cardContext = EffectCapabilities.FromCardKind(currentCardConst.CardKind);
+                                        if (cardContext != null)
+                                        {
+                                            DrawEffectSupportNote(cardContext.Value, Effects.NonMonsterEffectsList[currentCardConst.EffectId]);
+                                        }
                                         break;
                                     case 1:
                                         ImGui.Text(
@@ -962,6 +967,8 @@ class CardEditorWindow : IImGuiWindow
                                     {
                                         case 0:
                                             ImGui.Text(currentEffects.Effects[i].effectName);
+                                            DrawEffectSupportNote(EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)i),
+                                                currentEffects.Effects[i]);
                                             break;
                                         case 1:
                                             ImGui.Text(currentEffects.Effects[i].SearchModeName);
@@ -1094,6 +1101,9 @@ class CardEditorWindow : IImGuiWindow
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectId =
                                             (EffectId)wrappedValue;
                                     }
+                                    DrawEffectSupportNote(
+                                        EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)verticalHeaderIndex),
+                                        Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex]);
                                     break;
                                 case 1:
                                     ImGui.Text(
@@ -1217,6 +1227,10 @@ class CardEditorWindow : IImGuiWindow
                                     Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectId =
                                         (EffectId)wrappedValue;
                                 }
+                                foreach (EffectContext context in MagicTableEntryContexts(magicEffectTableEditorIndex))
+                                {
+                                    DrawEffectSupportNote(context, Effects.NonMonsterEffectsList[magicEffectTableEditorIndex]);
+                                }
                                 break;
                             case 1:
                                 ImGui.Text(
@@ -1296,6 +1310,40 @@ class CardEditorWindow : IImGuiWindow
     void HideEffectWarning()
     {
         showEditEffectWarning = false;
+    }
+
+    static void DrawEffectSupportNote(EffectContext context, Effect effect)
+    {
+        string? note = EffectCapabilities.Describe(context, effect);
+        if (note == null)
+        {
+            return;
+        }
+        Color colour = EffectCapabilities.GetSupport(context, effect) == EffectSupport.NotHandled ? Color.OrangeRed : Color.Gray;
+        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(colour).value);
+        ImGui.TextWrapped(note);
+        ImGui.PopStyleColor();
+    }
+
+    /// <summary>Contexts of every non-monster card using this magic table entry; the vanilla owner if none use it.</summary>
+    static IEnumerable<EffectContext> MagicTableEntryContexts(int magicEffectIndex)
+    {
+        List<EffectContext> contexts = CardConstant.List
+            .Where(c => !c.CardKind.isMonster() && c.EffectId == magicEffectIndex)
+            .Select(c => EffectCapabilities.FromCardKind(c.CardKind))
+            .OfType<EffectContext>()
+            .Distinct()
+            .ToList();
+        if (contexts.Count == 0)
+        {
+            int vanillaOwner = Effects.NonMonsterOwners.ElementAt(magicEffectIndex).Key;
+            EffectContext? ownerContext = EffectCapabilities.FromCardKind(CardConstant.List[vanillaOwner].CardKind);
+            if (ownerContext != null)
+            {
+                contexts.Add(ownerContext.Value);
+            }
+        }
+        return contexts;
     }
 
     void RenderProperties()
