@@ -380,6 +380,24 @@ public class DataAccess
 
     }
 
+    // Every offset in the tool is for the USA release, so other games and regions cannot be loaded
+    public static bool IsDotrIso(string filePath)
+    {
+        using FileStream isoStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        try
+        {
+            using CDReader isoFile = new CDReader(isoStream, true);
+            using StreamReader systemConfig = new StreamReader(isoFile.OpenFile("SYSTEM.CNF", FileMode.Open, FileAccess.Read));
+            return systemConfig.ReadToEnd().Contains("SLUS_205.15");
+        }
+        catch (Exception e)
+        {
+            // Not an ISO9660 disc, or one without a SYSTEM.CNF
+            Console.WriteLine($"Could not identify {filePath}: {e.Message}");
+            return false;
+        }
+    }
+
     public void OpenIso(string filePath)
     {
 

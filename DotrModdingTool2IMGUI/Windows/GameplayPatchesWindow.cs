@@ -641,6 +641,12 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.EndTooltip();
         }
         
+        ImGui.Checkbox("[General] Load missing card art", ref bOnDemandCardArt);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Cards that are in neither deck nor the PicPack list load their picture when first shown in a duel");
+        }
+
         // Insert any other General, non-AI patch
         
         // Handles separation so Render() keeps clean
@@ -789,7 +795,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Exodia's win condition works from Hand, not on the Field");
         }
-        
+
+        ImGui.Checkbox("[Duel] Rituals can require 1-3 sacrifices", ref bRitualVariableSacrifices);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Ritual sacrifice slots can be set to None, so a ritual can need 1, 2 or 3 sacrifices");
+        }
+
         // Option Management
         
         ImGui.Checkbox("[Duel] Hold Cross(X) during battles to invert \"Monster Battle\" setting", ref bInvertMonsterBattleWithButtonPress);

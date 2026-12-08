@@ -1038,6 +1038,12 @@ public class EditorWindow
             string isoPath = result.Path;
             if (result.Path.EndsWith(".iso") || result.Path.EndsWith(".ISO"))
             {
+                // Checked before opening so a rejected file leaves the current ISO loaded
+                if (!DataAccess.IsDotrIso(isoPath))
+                {
+                    _modalPopup.Show("Not a Yu-Gi-Oh! The Duelists of the Roses (USA) ISO");
+                    return;
+                }
                 DataAccess.Instance.OpenIso(isoPath);
                 DataAccess.Instance.CurrentHash = String.Empty;
                 LoadDataFromIso();
