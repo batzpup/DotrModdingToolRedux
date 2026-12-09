@@ -58,6 +58,7 @@ class CardEditorWindow : IImGuiWindow
 
     ImGuiModalPopup _modalPopup = new ImGuiModalPopup();
     bool allowEffectEditing = false;
+    (int CardIndex, string Text)? textBeforeGenerate;
     bool showEditEffectWarning = true;
 
     string currentMonsterEffectText = String.Empty;
@@ -843,6 +844,24 @@ class CardEditorWindow : IImGuiWindow
         ImGui.Text("Card Text: ");
         string text = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + currentCardIndex];
         ImGui.InputTextMultiline("##EffectText", ref text, 200, new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() * 15));
+        if (ImGui.Button("Auto Generate"))
+        {
+            textBeforeGenerate = (currentCardIndex, text);
+            text = EffectTextGenerator.Generate(currentCardIndex);
+        }
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Writes a draft description from this card's effect data.\nCards without an effect get ~.");
+        }
+        if (textBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Undo Generate"))
+            {
+                text = previous.Text;
+                textBeforeGenerate = null;
+            }
+        }
         if (ImGui.Button("Reset"))
         {
             text = "~";

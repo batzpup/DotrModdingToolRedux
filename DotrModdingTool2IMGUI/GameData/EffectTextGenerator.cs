@@ -1,0 +1,935 @@
+using System.Text;
+namespace DotrModdingTool2IMGUI;
+
+/// <summary>
+/// Builds draft card text from a card's effect data, in the style of the vanilla card text:
+/// a section header such as &lt;FLIP&gt; followed by a sentence wrapped to the in-game line width.
+/// Parameter meanings were worked out by comparing every vanilla card's effect data with its text,
+/// so cards using effects the vanilla game never uses only get a generic description.
+/// </summary>
+public static class EffectTextGenerator
+{
+    public const int LineWidth = 34;
+
+    const int EquipToonFlag = 49;
+    const int ExceptionListLimit = 4;
+
+    enum Slot
+    {
+        Attack,
+        Movement,
+        Nature,
+        Flip,
+        Destruction,
+        Magic,
+        LimitedTrap,
+        FullTrap
+    }
+
+    readonly record struct Ctx(int Id, int Mode, int Side, int Lo, int Hi, Slot Slot);
+
+    static readonly string[] MonsterSlotHeaders = { "<ATTACK>", "<MOVEMENT>", "<NATURE EFFECT>", "<FLIP>", "<DESTRUCTION>" };
+
+    static readonly string[] TerrainNames = { "FOREST", "WASTELAND", "MOUNTAIN", "MEADOW", "SEA", "DARK", "TOON", "NORMAL", "LABYRINTH", "CRUSH" };
+
+    // Limited range traps whose destroy threshold is hardcoded by card number in the game
+    static readonly Dictionary<int, string> HardcodedLimitedTraps = new() {
+        { 807, "destroys a triggering monster with ATK of 1000 or less" },
+        { 808, "destroys a triggering monster with ATK of 1500 or less" },
+        { 809, "destroys a triggering monster with ATK of 2000 or less" },
+        { 810, "destroys a triggering monster with ATK of 3000 or less" },
+        { 811, "destroys a triggering monster with ATK of 4000 or less" },
+        { 812, "destroys every card in the 3x3 area around the triggering enemy card" },
+        { 813, "destroys a triggering enemy SPELL Card" },
+    };
+
+    // Monsters whose abilities are hardcoded by card number and have no effect data
+    static readonly Dictionary<int, string> HardcodedMonsterText = new() {
+        { 54, "Awards victory to the one who brings together all four limbs and Exodia the Forbidden One!" },
+        { 55, "Awards victory to the one who brings together all four limbs and Exodia the Forbidden One!" },
+        { 56, "Awards victory to the one who brings together all four limbs and Exodia the Forbidden One!" },
+        { 57, "Awards victory to the one who brings together all four limbs and Exodia the Forbidden One!" },
+        { 58, "As Leader, summons the four limbs from your deck to adjacent Summoning Areas. Start your next turn with them face-up and not spellbound to win!" },
+    };
+
+    // Search modes that cover a group of cards, so "on the Field" reads naturally after them
+    static readonly HashSet<int> FieldGroupModes = new() { 0x1D, 0x1E, 0x1F, 0x24, 0x25, 0x31, 0x35, 0x36, 0x37, 0x39, 0x3A, 0x3B, 0x3C };
+
+    // Search modes that need a value (card number, threshold, type) rather than an area
+    static readonly HashSet<int> ModesWithValue = new() { 0x1C, 0x22, 0x24, 0x25, 0x2E, 0x37, 0x38, 0x39, 0x3A };
+
+    // Search modes that pick one card, so an area does not apply
+    static readonly HashSet<int> SingleTargetModes = new() { 0x1A, 0x1B, 0x1C, 0x20, 0x21, 0x22, 0x2D, 0x30, 0x33, 0x3D };
+
+    // Effects whose low parameter holds the card number for search mode 0x1C
+    static readonly HashSet<int> CardNumberInLo = new() { 0x32, 0x38, 0x3C };
+
+    // Nature effects whose sentence already says when it happens
+    static readonly HashSet<int> NatureWithOwnTiming = new() { 0x0C, 0x46, 0x47, 0x52, 0x53, 0x54 };
+
+    public static string Generate(int cardIndex)
+    {
+        if (cardIndex < 0 || cardIndex >= CardConstant.List.Count)
+        {
+            return "~";
+        }
+
+        CardConstant card = CardConstant.List[cardIndex];
+        var sections = new List<(string Header, string Body)>();
+
+        switch (card.Kind / 32)
+        {
+            case 0:
+                AddMonsterSections(cardIndex, card, sections);
+                break;
+            case 1:
+                AddTableEffect(card, Slot.Magic, "<MAGIC>", sections);
+                break;
+            case 2:
+                AddEquipSection(cardIndex, sections);
+                break;
+            case 3:
+                AddLimitedTrapSection(cardIndex, card, sections);
+                break;
+            case 4:
+                AddTableEffect(card, Slot.FullTrap, "<TRAP(FULL RANGE)>", sections);
+                break;
+            case 5:
+                AddRitualSection(cardIndex, card, sections);
+                break;
+        }
+
+        if (sections.Count == 0)
+        {
+            return "~";
+        }
+
+        return string.Join("\n", sections.Select(s => s.Header.Length > 0 ? s.Header + "\n" + Wrap(s.Body) : Wrap(s.Body)));
+    }
+
+    #region Sections
+
+    static void AddMonsterSections(int cardIndex, CardConstant card, List<(string, string)> sections)
+    {
+        if (card.EffectId < Effects.MonsterEffectsList.Count)
+        {
+            Effect[] effects = Effects.MonsterEffectsList[card.EffectId].Effects;
+            for (int slot = 0; slot < MonsterSlotHeaders.Length; slot++)
+            {
+                Effect effect = effects[slot];
+                if (IsEmpty(effect))
+                {
+                    continue;
+                }
+                // Vanilla timed transforms repeat the nature effect in the flip slot to start the timer
+                if (slot == (int)Slot.Flip && !IsEmpty(effects[(int)Slot.Nature]) && effects[(int)Slot.Nature].Bytes.SequenceEqual(effect.Bytes))
+                {
+                    continue;
+                }
+                sections.Add((MonsterSlotHeaders[slot], Describe(effect, (Slot)slot)));
+            }
+        }
+
+        if (cardIndex < MonsterEnchantData.MonsterEnchantDataList.Count)
+        {
+            var flags = MonsterEnchantData.MonsterEnchantDataList[cardIndex].Flags;
+            var special = new List<string>();
+            if (flags.Length > EquipToonFlag && flags[EquipToonFlag])
+            {
+                special.Add("Strong in TOON terrain!");
+            }
+            // Power ups that transform the monster instead of raising its stats
+            for (int equip = 0; equip < EnchantData.EnchantIds.Count && equip < flags.Length && equip != EquipToonFlag; equip++)
+            {
+                if (flags[equip] && EnchantData.EnchantIds[equip] == (byte)EnchantId.Fusion_Equips)
+                {
+                    string random = EnchantData.EnchantScores[equip] == (ushort)EnchantScore.Insect_Imitation ? "Randomly transforms" : "Transforms";
+                    special.Add($"{random} when powered up with {CardName(Card.EquipCardStartIndex + equip)}!");
+                }
+            }
+            if (special.Count > 0)
+            {
+                sections.Add(("<SPECIAL POWER UP>", string.Join(" ", special)));
+            }
+        }
+
+        if (sections.Count == 0 && card.EffectId == 0xFFFF && HardcodedMonsterText.TryGetValue(cardIndex, out string? hardcoded))
+        {
+            sections.Add(("", hardcoded));
+        }
+    }
+
+    static void AddTableEffect(CardConstant card, Slot slot, string header, List<(string, string)> sections)
+    {
+        if (card.EffectId >= Effects.NonMonsterEffectsList.Count)
+        {
+            return;
+        }
+        Effect effect = Effects.NonMonsterEffectsList[card.EffectId];
+        if (!IsEmpty(effect))
+        {
+            sections.Add((header, Describe(effect, slot)));
+        }
+    }
+
+    static void AddLimitedTrapSection(int cardIndex, CardConstant card, List<(string, string)> sections)
+    {
+        if (card.EffectId >= Effects.NonMonsterEffectsList.Count)
+        {
+            return;
+        }
+        Effect effect = Effects.NonMonsterEffectsList[card.EffectId];
+        if (IsEmpty(effect))
+        {
+            return;
+        }
+        int lo = effect.EffectDataLower;
+        int hi = effect.EffectDataUpper;
+        string body;
+
+        if (effect.Bytes[1] == 0 && (effect.Bytes[0] & 0x3F) == 0)
+        {
+            body = $"Disposable trap that spellbinds the triggering enemy card {Turns(hi)}";
+            if (lo > 0)
+            {
+                body += $", and reduces its strength by {lo} points";
+            }
+        }
+        else if (effect.Bytes[1] == 0 && HardcodedLimitedTraps.TryGetValue(cardIndex, out string? hardcoded))
+        {
+            body = $"Disposable trap that {hardcoded}";
+        }
+        else if (effect.Bytes[1] == 0)
+        {
+            body = "Disposable trap that destroys the triggering enemy card";
+        }
+        else
+        {
+            body = "Disposable trap: " + Describe(effect, Slot.LimitedTrap);
+        }
+        sections.Add(("<TRAP(LIMITED RANGE)>", Finish(body)));
+    }
+
+    static void AddEquipSection(int cardIndex, List<(string, string)> sections)
+    {
+        int equipIndex = cardIndex - Card.EquipCardStartIndex;
+        if (equipIndex < 0 || equipIndex >= EnchantData.EnchantIds.Count || equipIndex >= EnchantData.EnchantScores.Count)
+        {
+            return;
+        }
+
+        int enchantId = EnchantData.EnchantIds[equipIndex];
+        int score = EnchantData.EnchantScores[equipIndex];
+        string transformTargets = JoinList(CompatibleMonsters(equipIndex).Select(c => CardName(c.Index)).ToList());
+        if (transformTargets.Length == 0)
+        {
+            transformTargets = "compatible monsters";
+        }
+
+        string body = (EnchantId)enchantId switch {
+            EnchantId.Stat_Buff when score == (ushort)EnchantScore.Riryoku => "Halves the opponent's LP and adds the amount to the power of the equipped monster",
+            EnchantId.Stat_Buff => $"Increases the power of {DescribeEquipTargets(equipIndex)} by {score} points",
+            EnchantId.Fusion_Equips => (EnchantScore)score switch {
+                EnchantScore.Elegant_Egotist => $"Changes {transformTargets} into Harpie Lady Sisters",
+                EnchantScore.Cocoon_Of_Evolution => $"Changes {transformTargets} into Larva of Moth",
+                EnchantScore.Metalmorph => $"Transforms {transformTargets} into metal monsters",
+                EnchantScore.Insect_Imitation => $"Randomly transforms {transformTargets} into another monster",
+                _ => $"Transforms {transformTargets}"
+            },
+            EnchantId.Cursebreaker => "Cancels all spellbind and power increase/decrease effects. Does not cancel terrain or Leader ability bonuses",
+            EnchantId.Paralyzing_Potion => "Eternally spellbinds the equipped monster unless it is a MACHINE monster",
+            _ => (EnchantScore)score switch {
+                EnchantScore.Riryoku => "Halves the opponent's LP and adds the amount to the power of the equipped monster",
+                EnchantScore.Multiply => "Lets Kuriboh revive in any Summoning Area space other than the one it was destroyed in",
+                EnchantScore.Sword_Of_Dragon_Soul => "WARRIOR monsters automatically destroy DRAGON monsters in battle, and enemy attack effects are ineffective",
+                EnchantScore.Enchanted_Javelin => "FAIRY monsters automatically destroy FIEND monsters in battle, and enemy attack effects are ineffective",
+                EnchantScore.Anti_Magic_Fragrance => "PLANT monsters automatically destroy SPELLCASTER monsters in battle, and enemy attack effects are ineffective",
+                EnchantScore.Crush_Card => "Strengthens monsters with ATK of 1000 or less. When they are destroyed in battle, adjacent spaces become CRUSH terrain",
+                _ => $"Special power up effect {score}"
+            }
+        };
+        sections.Add(("<POWER UP>", Finish(body)));
+    }
+
+    static void AddRitualSection(int cardIndex, CardConstant card, List<(string, string)> sections)
+    {
+        int result = -1;
+        if (card.EffectId < Effects.NonMonsterEffectsList.Count)
+        {
+            Effect effect = Effects.NonMonsterEffectsList[card.EffectId];
+            if (!IsEmpty(effect) && effect.Bytes[1] == (byte)EffectId.Ritual)
+            {
+                result = effect.EffectDataLower;
+            }
+            else if (!IsEmpty(effect))
+            {
+                AddTableEffect(card, Slot.Magic, "<RITUAL>", sections);
+                return;
+            }
+        }
+
+        int ritualIndex = cardIndex - RitualData.RitualCardStartIndex;
+        int[]? sacrifices = RitualData.IsEditableRitual(cardIndex) ? RitualData.Sacrifices[ritualIndex] : null;
+        if (result < 0 && sacrifices == null)
+        {
+            return;
+        }
+
+        string summon = result >= 0 ? $"summon {CardName(result)}" : "perform the ritual";
+        if (sacrifices == null)
+        {
+            sections.Add(("<RITUAL>", Finish($"Sacrifice monsters to {summon}")));
+            return;
+        }
+
+        // Group identical sacrifices while keeping their order
+        var groups = new List<(int Sacrifice, int Count)>();
+        foreach (int sacrifice in sacrifices)
+        {
+            if (RitualData.GetSearchMode(sacrifice) == (SearchMode)RitualData.NoneSacrifice)
+            {
+                continue;
+            }
+            int existing = groups.FindIndex(g => g.Sacrifice == sacrifice);
+            if (existing >= 0)
+            {
+                groups[existing] = (sacrifice, groups[existing].Count + 1);
+            }
+            else
+            {
+                groups.Add((sacrifice, 1));
+            }
+        }
+
+        string list = groups.Count == 0 ? "nothing" : JoinList(groups.Select(g => SacrificePhrase(g.Sacrifice, g.Count)).ToList());
+        sections.Add(("<RITUAL>", Finish($"Sacrifice {list} to {summon}")));
+    }
+
+    #endregion
+
+    #region Effect sentences
+
+    static string Describe(Effect effect, Slot slot)
+    {
+        var c = new Ctx(effect.Bytes[1], effect.Bytes[0] & 0x3F, effect.Bytes[0] >> 6, effect.EffectDataLower, effect.EffectDataUpper, slot);
+        string sentence = Sentence(c);
+
+        string prefix = slot switch {
+            Slot.Nature when !NatureWithOwnTiming.Contains(c.Id) => "While this card is face-up in defense position, ",
+            Slot.Flip => "When flipped face-up, ",
+            Slot.Destruction => "When destroyed in battle, ",
+            _ => ""
+        };
+        return Finish(prefix.Length > 0 ? prefix + LowerFirst(sentence) : sentence);
+    }
+
+    static string Sentence(Ctx c)
+    {
+        string t = Target(c, true);
+        string tNoArea = Target(c, false);
+        int lo = c.Lo;
+        int hi = c.Hi;
+
+        switch (c.Id)
+        {
+            case 0x01:
+                return $"Cancels all power increases and decreases of {t}";
+            case 0x02:
+                if (c.Slot == Slot.Movement && hi == 0)
+                {
+                    return $"Transforms each space it enters into {Terrain(lo)} terrain";
+                }
+                return $"Transforms {TerrainArea(hi)} into {Terrain(lo)} terrain{(c.Slot == Slot.Attack ? " when engaging in battle" : "")}";
+            case 0x04:
+                if (c.Mode == 0x1A)
+                {
+                    // The upper value filters the opposing monster by type, 0 means any type
+                    string filter = hi > 0 ? $" if it is {Article(KindName(hi))} {KindName(hi)} monster" : "";
+                    return c.Slot == Slot.Destruction ? $"Destroys the opposing monster as well{filter}" : $"Destroys the opposing monster{filter}";
+                }
+                if (c.Slot == Slot.Attack)
+                {
+                    return $"Destroys {t} outright in battle";
+                }
+                return $"Destroys {t}";
+            case 0x05:
+                return "LP damage from this card's battles is reduced to 0";
+            case 0x06:
+                return c.Mode == 0x1B
+                    ? $"Can move {lo} {Plural(lo, "space")} at a time regardless of terrain"
+                    : $"{Cap(t)} gain a movement bonus";
+            case 0x07:
+                return "Can move and attack without triggering enemy TRAP(LIMITED RANGE) Cards";
+            case 0x08:
+                return "Can move into LABYRINTH terrain";
+            case 0x09:
+                return $"Can move into LABYRINTH terrain, and transforms into {CardName(lo)} when it does";
+            case 0x0A:
+                return "Can move into LABYRINTH terrain, and transforms it into NORMAL terrain";
+            case 0x0B:
+                return $"{Cap(t)} are immune to the effects of enemy SPELL Cards";
+            case 0x0C:
+                return c.Slot == Slot.Nature
+                    ? $"Transforms into {CardName(lo)} after surviving {hi} {Plural(hi, "turn")} face-up in defense position"
+                    : $"Transforms {(c.Mode == 0x1B ? "into" : tNoArea + " into")} {CardName(lo)}";
+            case 0x0D:
+                return LifePoints(c);
+            case 0x0E:
+                return c.Slot is Slot.FullTrap or Slot.LimitedTrap
+                    ? "Cancels an activated enemy MAGIC or RITUAL Card"
+                    : "All MAGIC and RITUAL Cards are rendered ineffective";
+            case 0x0F:
+                return "TRAP Cards cannot be triggered";
+            case 0x11:
+                return "Nullifies any activated RITUAL Card";
+            case 0x12:
+                return $"Increases the power of {t} by {lo} points";
+            case 0x13:
+                return $"Reduces the power of {t} by {lo} points";
+            case 0x14:
+                return Revive(c);
+            case 0x16:
+                return $"Adopts the ATK/DEF of {ModeNoun(hi, c.Side, 0)}";
+            case 0x17:
+                if (lo == 0)
+                {
+                    return $"Releases {t} from spellbind";
+                }
+                // Nature effects reapply every turn, so their duration does not matter
+                return c.Slot == Slot.Nature ? $"Spellbinds {t}" : $"Spellbinds {t} {Turns(lo)}";
+            case 0x18:
+                return $"Flips {t} face-{(lo == 0 ? "down" : "up")}";
+            case 0x1A:
+                return $"Sets {Owner(c.Side)} Summoning Power to {(lo >= 12 ? "the maximum" : lo.ToString())}";
+            case 0x1B:
+                return $"{lo}-point bonus in battles against {KindName(hi)} monsters";
+            case 0x1D:
+                return $"Reveals {(c.Side == 1 ? "your" : "your opponent's")} hand for 5 seconds";
+            case 0x1E:
+                return $"Reveals the card type of {t}";
+            case 0x1F:
+                return c.Mode == 0x1A && hi > 0
+                    ? $"Takes control of the opposing monster for one turn if it is {Article(KindName(hi))} {KindName(hi)} monster"
+                    : $"Takes control of {t} for one turn";
+            case 0x20:
+                return "Cancels all spellbind and power increase/decrease effects, and destroys all face-up TRAP Cards";
+            case 0x21:
+                return $"Swaps the ATK and DEF of {t}";
+            case 0x22:
+                return $"Increases the DEF of {t} by {lo} points";
+            case 0x23:
+                return $"Shifts {t} to {(lo == 0 ? "attack" : "defense")} position";
+            case 0x24:
+                return $"Returns {t} to the deck, which is then reshuffled";
+            case 0x25:
+                // Vanilla monsters use both "self" and "battling opponent" to teleport themselves
+                return $"Teleports {(c.Mode is 0x1A or 0x1B ? "this card" : tNoArea)} to {Destination(hi)}";
+            case 0x26:
+                return "If a card has already been played from the hand this turn, another card can be played";
+            case 0x27:
+                return "Absorbs all of the opponent's Summoning Power";
+            case 0x28:
+                return "Randomly shifts the cards and terrain on the Field, and changes all LABYRINTH spaces to NORMAL";
+            case 0x29:
+                return "Reverses LP damage from an opponent's direct LP attack such as Riryoku";
+            case 0x2A:
+                return "LP recovery instead reduces the opponent's LP by the same amount";
+            case 0x2B:
+                return "Power-ups that increase ATK and DEF are reversed into decreases";
+            case 0x2C:
+                return "When an enemy card finishes its move in attack position, cancels its actions and ends its move";
+            case 0x2D:
+                return "Protects all your cards from being destroyed by Dark Hole";
+            case 0x2E:
+                return "Nullifies any activated TRAP Card";
+            case 0x30:
+                return "Cancels an enemy attack against your Leader or cards";
+            case 0x31:
+                return "Reduces the ATK of enemies that attack your Leader or cards";
+            case 0x32:
+                return $"Summons {CardName(lo)}";
+            case 0x33:
+                return $"Transforms {t} into {CardName(lo)}";
+            case 0x34:
+                return $"The effect of all Power-up Cards is boosted by an additional {lo} points";
+            case 0x35:
+                return BuffFromCount(c);
+            case 0x36:
+                return SingleTargetModes.Contains(c.Mode)
+                    ? $"Transforms {t} into {Article(KindName(lo))} {KindName(lo)} monster"
+                    : $"Transforms {t} into {KindName(lo)} monsters";
+            case 0x37:
+                return SingleTargetModes.Contains(c.Mode)
+                    ? $"Transforms {t} into {Article(AttributeName(lo))} {AttributeName(lo)} monster"
+                    : $"Transforms {t} into {AttributeName(lo)} monsters";
+            case 0x38:
+                return $"Summons a copy of {CardName(lo)} in {Destination(hi)}";
+            case 0x39:
+                return "All effects that take control of a card are rendered ineffective";
+            case 0x3A:
+                return "Monsters destroyed in battle against this card cannot be revived";
+            case 0x3B:
+            {
+                string what = c.Mode switch {
+                    0x2B => "LP recovery",
+                    0x2C => "LP damage",
+                    _ => $"LP changes for {t}"
+                };
+                return hi switch {
+                    0 => $"All {what} is increased by {lo} points",
+                    1 => $"All {what} is reduced by {lo} points",
+                    2 => lo == 2 ? $"All {what} is doubled" : $"All {what} is multiplied by {lo}",
+                    3 => lo == 2 ? $"All {what} is halved" : $"All {what} is divided by {lo}",
+                    _ => $"All {what} is changed by {lo} (operation {hi})"
+                };
+            }
+            case 0x3C:
+                return $"Teleports an adjacent {CardName(lo)} to {Destination(hi)}";
+            case 0x3D:
+                return "Face-down cards' CLASS effects during battle can be identified";
+            case 0x3E:
+                return $"If your LP is above {lo}, revives up to 4 of the strongest monsters from the Graveyards";
+            case 0x3F:
+                return $"ATK/DEF randomly increases or decreases by up to {lo} points when entering battle";
+            case 0x41:
+                return $"If your LP is above {lo}, {tNoArea} gain {hi} points and your LP is reduced by {hi}";
+            case 0x42:
+                return $"Each move reduces {Owner(c.Side)} LP by {lo} points";
+            case 0x43:
+                return "Cancels all increased movement effects";
+            case 0x46:
+                return $"After surviving {lo} {Plural(lo, "turn")} face-up in defense position, destroys all cards in the surrounding area";
+            case 0x47:
+                return "While face-up in defense position, spellbound cards' turn counts do not go down";
+            case 0x48:
+                return "Changes a random LABYRINTH space to NORMAL terrain and the activated space to LABYRINTH terrain";
+            case 0x49:
+                return $"Flips {t} face-up and spellbinds them {Turns(lo)}";
+            case 0x4A:
+                return $"When an enemy card finishes its move in defense position, cancels its move and spellbinds it {Turns(lo)}";
+            case 0x4B:
+                return "Nullifies an activated Harpie's Feather Duster";
+            case 0x4C:
+                return "Cancels the effect of any card revived from the Graveyard";
+            case 0x4D:
+                return $"Reduces the power of {t} by {lo} points each turn";
+            case 0x4E:
+                return $"Increases the power of {t} by {lo} points each turn";
+            case 0x4F:
+                return "Cannot move";
+            case 0x50:
+                return "Nullifies an activated Raigeki";
+            case 0x51:
+                return "Takes control of the opposing card. When that card is destroyed in battle, this card is too";
+            case 0x52:
+                return "ATK copies the enemy Leader's ATK when attacking, and DEF copies your Leader's DEF when defending";
+            case 0x53:
+                return $"At the start of a turn face-up in defense position, removes all MONSTER Cards from the Graveyards and gains {lo} points for each";
+            case 0x54:
+                return $"At the start of a turn face-up in defense position, draws {t} 1 space towards this card";
+            case 0x55:
+                return "Spellbound cards' turn counts go down twice as fast";
+            case 0x56:
+                return hi == 1
+                    ? $"Reduces {Owner(c.Side)} Summoning Power by {lo}"
+                    : $"Adds {lo} extra Summoning Power {Plural(lo, "point")} each turn";
+            case 0x57:
+                return c.Side switch {
+                    1 => "You must discard your hand to the Graveyard",
+                    2 => "Your opponent must discard their hand to the Graveyard",
+                    _ => "All players must discard their hands to their Graveyards"
+                };
+            case 0x58:
+                return $"{Cap(c.Side == 1 ? "your" : c.Side == 2 ? "the opposing" : "all")} Leader abilities are rendered ineffective";
+            default:
+                return $"Unknown effect 0x{c.Id:X2} on {t} (values {lo}/{hi})";
+        }
+    }
+
+    static string LifePoints(Ctx c)
+    {
+        string owner = Owner(c.Side);
+        string each = c.Mode == 0x32 ? ", multiplied by the number of enemies on the Field" : "";
+        string timing = c.Slot switch {
+            Slot.Nature => " at the start of each turn",
+            Slot.Attack => " for every battle",
+            Slot.Movement => " each time it moves",
+            _ => ""
+        };
+
+        return c.Hi switch {
+            0 => $"{Cap(owner)} LP increases by {c.Lo} points{each}{timing}",
+            1 when c.Side == 1 => $"Reduces your LP by {c.Lo} points{each}{timing}",
+            1 => $"Inflicts {c.Lo} points of damage to {owner} LP{each}{timing}",
+            4 => $"If {owner} LP is {c.Lo} or below, it is increased to {c.Lo}",
+            _ => $"Changes {owner} LP by {c.Lo} points (operation {c.Hi}){each}{timing}"
+        };
+    }
+
+    static string Revive(Ctx c)
+    {
+        if (c.Mode == 0x1B)
+        {
+            return "Revives in your Summoning Area, other than its current space";
+        }
+        string kind = c.Mode switch {
+            0x1D => "MONSTER Card",
+            0x1E => "SPELL Card",
+            _ => "card"
+        };
+        string graveyard = c.Side switch {
+            1 => "your Graveyard",
+            2 => "your opponent's Graveyard",
+            _ => "either Graveyard"
+        };
+        return $"Select and revive 1 {kind} from {graveyard} in your Summoning Area";
+    }
+
+    static string BuffFromCount(Ctx c)
+    {
+        return c.Mode switch {
+            0x2F => $"Gains {c.Lo} points for each {(c.Hi == 0x1D ? "monster" : c.Hi == 0x1C ? "copy of this card" : "matching card")} in {(c.Side == 1 ? "your Graveyard" : "all Graveyards")}",
+            0x2E => $"Gains {c.Lo} points for each {KindName(c.Hi)} monster on the Field",
+            0x22 => $"Gains {c.Lo} points if your Leader is {CardName(c.Hi)}",
+            0x38 => $"Gains {c.Lo} points if your Leader is {Article(KindName(c.Hi))} {KindName(c.Hi)} monster",
+            _ => $"Gains {c.Lo} points for each of {Target(c, true)}"
+        };
+    }
+
+    #endregion
+
+    #region Targets
+
+    static string Target(Ctx c, bool withArea)
+    {
+        bool valueInLo = c.Mode == 0x1C && CardNumberInLo.Contains(c.Id);
+        int value = valueInLo ? c.Lo : c.Hi;
+        string noun = ModeNoun(c.Mode, c.Side, value);
+
+        bool hiUsedForValue = ModesWithValue.Contains(c.Mode) && !valueInLo;
+        // Vanilla spell and trap text says "on the Field", monster effect text does not
+        bool groupMode = c.Slot is Slot.Magic or Slot.FullTrap or Slot.LimitedTrap && (c.Mode <= 0x19 || FieldGroupModes.Contains(c.Mode));
+        if (withArea && !hiUsedForValue && !SingleTargetModes.Contains(c.Mode))
+        {
+            string area = AreaSuffix(c.Hi);
+            noun += area.Length == 0 && groupMode ? " on the Field" : area;
+        }
+        else if (groupMode && hiUsedForValue)
+        {
+            noun += " on the Field";
+        }
+        return noun;
+    }
+
+    static string ModeNoun(int mode, int side, int value)
+    {
+        string adj = side switch {
+            1 => "your",
+            2 => "enemy",
+            _ => "all"
+        };
+
+        string noun = mode switch {
+            <= 0x13 => $"{adj} {KindName(mode)} monsters",
+            >= 0x14 and <= 0x19 => $"{adj} {AttributeName(mode - 0x14)} monsters",
+            0x1A => "the opposing monster",
+            0x1B => "this card",
+            0x1C => $"{adj} {CardName(value)} cards",
+            0x1D => $"{adj} monsters",
+            0x1E => $"{adj} SPELL Cards",
+            0x1F => $"{adj} cards",
+            0x20 => "the monster with the lowest ATK on the Field",
+            0x21 => "the monster with the highest ATK on the Field",
+            0x22 => side == 2 ? "the enemy Leader" : "your Leader",
+            0x24 => $"{adj} monsters with ATK of {value} or more",
+            0x25 => $"{adj} monsters with ATK of {value} or less",
+            0x2D => side == 2 ? "the last card played by the opponent" : "the last card played",
+            0x2E => $"{adj} {KindName(value)} monsters",
+            0x2F => "cards in the Graveyards",
+            0x30 => "a random card other than this one",
+            0x31 => $"{adj} female monsters",
+            0x33 => side == 2 ? "a chosen enemy card" : "a chosen card",
+            0x34 => "all cards except the Leaders",
+            0x35 => $"{adj} cards in attack position",
+            0x36 => $"{adj} face-up TRAP Cards",
+            0x37 => $"{adj} DRAGON monsters with ATK of {value} or less",
+            0x38 => $"{adj} cards with a {KindName(value)} Leader",
+            0x39 => $"{adj} monsters with DEF of {value} or more",
+            0x3A => $"{adj} monsters with DEF of {value} or less",
+            0x3B => $"{adj} IMMORTAL monsters",
+            0x3C => $"{adj} face-down cards",
+            0x3D => "the occupied space",
+            0x3F => $"{adj} cards",
+            _ => $"{adj} targets (search 0x{mode:X2})"
+        };
+        return noun.Replace("all all ", "all ");
+    }
+
+    static string AreaSuffix(int area)
+    {
+        return area switch {
+            0 => "",
+            1 => " in the surrounding 3x3 area",
+            >= 2 and <= 15 => $" within {area} spaces",
+            16 => " in the same row",
+            18 => " in vertical and horizontal lines",
+            19 => " on 10 random spaces",
+            >= 20 and <= 29 => $" located in {Terrain(area - 20)} terrain",
+            30 => " in the enemy Summoning Area",
+            31 => " in your Summoning Area",
+            _ => $" (area {area})"
+        };
+    }
+
+    static string TerrainArea(int area)
+    {
+        return area switch {
+            0 => "the occupied space",
+            1 => "the adjacent spaces",
+            >= 2 and <= 15 => $"the surrounding {area}-space area",
+            _ => "the spaces" + AreaSuffix(area)
+        };
+    }
+
+    static string Destination(int area)
+    {
+        return area switch {
+            0 => "the space where this card was activated",
+            30 => "the enemy Summoning Area",
+            31 => "your Summoning Area",
+            33 => "the diagonally opposite space",
+            _ => "a new space" + AreaSuffix(area)
+        };
+    }
+
+    static string Owner(int side)
+    {
+        return side switch {
+            2 => "your opponent's",
+            3 => "each player's",
+            _ => "your"
+        };
+    }
+
+    static string SacrificePhrase(int sacrifice, int count)
+    {
+        int mode = (int)RitualData.GetSearchMode(sacrifice);
+        int value = RitualData.GetParameter(sacrifice);
+
+        if (mode == 0x1C)
+        {
+            return count > 1 ? $"{count}x {CardName(value)}" : CardName(value);
+        }
+
+        string monster = count > 1 ? "monsters" : "monster";
+        string phrase = mode switch {
+            <= 0x13 => $"{KindName(mode)} {monster}",
+            >= 0x14 and <= 0x19 => $"{AttributeName(mode - 0x14)} {monster}",
+            0x1D => monster,
+            0x20 => "the weakest monster",
+            0x21 => "the strongest monster",
+            0x24 => $"{monster} with ATK of {value} or more",
+            0x25 => $"{monster} with ATK of {value} or less",
+            0x37 => $"DRAGON {monster} with ATK of {value} or less",
+            0x39 => $"{monster} with DEF of {value} or more",
+            0x3A => $"{monster} with DEF of {value} or less",
+            0x3B => $"IMMORTAL {monster}",
+            _ => $"{monster} (search 0x{mode:X2})"
+        };
+        return mode is 0x20 or 0x21 ? phrase : $"{count} {phrase}";
+    }
+
+    static List<CardConstant> CompatibleMonsters(int equipIndex)
+    {
+        var compatible = new List<CardConstant>();
+        for (int i = 0; i < CardConstant.List.Count && i < MonsterEnchantData.MonsterEnchantDataList.Count; i++)
+        {
+            var flags = MonsterEnchantData.MonsterEnchantDataList[i].Flags;
+            if (CardConstant.List[i].Kind / 32 == 0 && equipIndex < flags.Length && flags[equipIndex])
+            {
+                compatible.Add(CardConstant.List[i]);
+            }
+        }
+        return compatible;
+    }
+
+    /// <summary>Monsters that can take at least one stat power up, so ones like Summoned Lord Exodia are left out of "every monster"</summary>
+    static List<CardConstant> EquippableMonsters()
+    {
+        var statEquips = Enumerable.Range(0, EnchantData.EnchantIds.Count)
+            .Where(e => e != EquipToonFlag && EnchantData.EnchantIds[e] == (byte)EnchantId.Stat_Buff)
+            .ToList();
+        var monsters = new List<CardConstant>();
+        for (int i = 0; i < CardConstant.List.Count && i < MonsterEnchantData.MonsterEnchantDataList.Count; i++)
+        {
+            var flags = MonsterEnchantData.MonsterEnchantDataList[i].Flags;
+            if (CardConstant.List[i].Kind / 32 == 0 && statEquips.Any(e => e < flags.Length && flags[e]))
+            {
+                monsters.Add(CardConstant.List[i]);
+            }
+        }
+        return monsters;
+    }
+
+    static string DescribeEquipTargets(int equipIndex)
+    {
+        var compatible = CompatibleMonsters(equipIndex);
+        if (compatible.Count == 0)
+        {
+            return "no monsters";
+        }
+
+        var compatibleSet = compatible.Select(c => c.Index).ToHashSet();
+        var monsters = EquippableMonsters();
+        monsters.AddRange(compatible.Where(c => !monsters.Any(m => m.Index == c.Index)));
+
+        // Describe as whole types, whole attributes or every monster, with a short list of exceptions
+        var kinds = compatible.Select(c => (int)c.Kind).Distinct().OrderBy(k => k).ToList();
+        var attributes = compatible.Select(c => (int)c.Attribute).Distinct().OrderBy(a => a).ToList();
+        // Ties go to the earlier, shorter description
+        var candidates = new List<(string Label, List<CardConstant> Missing)> {
+            ("every monster", monsters.Where(m => !compatibleSet.Contains(m.Index)).ToList()),
+            ($"{JoinList(attributes.Select(AttributeName).ToList())} monsters", monsters.Where(m => attributes.Contains(m.Attribute) && !compatibleSet.Contains(m.Index)).ToList()),
+            ($"{JoinList(kinds.Select(KindName).ToList())} monsters", monsters.Where(m => kinds.Contains(m.Kind) && !compatibleSet.Contains(m.Index)).ToList()),
+        };
+        var best = candidates.OrderBy(c => c.Missing.Count).First();
+        if (best.Missing.Count == 0)
+        {
+            return best.Label;
+        }
+        if (best.Missing.Count <= ExceptionListLimit)
+        {
+            return $"{best.Label} except {JoinList(best.Missing.Select(m => CardName(m.Index)).ToList())}";
+        }
+
+        // Group by type, narrowing to attributes where the whole type is not covered
+        var parts = new List<string>();
+        var fullKinds = new List<string>();
+        var leftovers = new List<string>();
+        foreach (var kindGroup in compatible.GroupBy(c => (int)c.Kind).OrderBy(g => g.Key))
+        {
+            var ofKind = monsters.Where(m => m.Kind == kindGroup.Key).ToList();
+            if (ofKind.All(m => compatibleSet.Contains(m.Index)))
+            {
+                fullKinds.Add(KindName(kindGroup.Key));
+                continue;
+            }
+            var kindAttributes = kindGroup.Select(c => (int)c.Attribute).Distinct().OrderBy(a => a).ToList();
+            if (kindGroup.Count() > 1 && ofKind.Where(m => kindAttributes.Contains(m.Attribute)).All(m => compatibleSet.Contains(m.Index)))
+            {
+                parts.Add($"{KindName(kindGroup.Key)} monsters of {JoinList(kindAttributes.Select(AttributeName).ToList())}");
+                continue;
+            }
+            leftovers.AddRange(kindGroup.Select(c => CardName(c.Index)));
+        }
+
+        if (fullKinds.Count > 0)
+        {
+            parts.Insert(0, $"{JoinList(fullKinds)} monsters");
+        }
+        if (leftovers.Count > 0)
+        {
+            string others = parts.Count > 0 ? "other " : "";
+            parts.Add(leftovers.Count <= ExceptionListLimit ? JoinList(leftovers) : $"{leftovers.Count} {others}specific monsters");
+        }
+        return JoinList(parts);
+    }
+
+    #endregion
+
+    #region Helpers
+
+    static bool IsEmpty(Effect effect)
+    {
+        return effect.Bytes[0] == 0xFF && effect.Bytes[1] == 0xFF && effect.Bytes[2] == 0xFF && effect.Bytes[3] == 0xFF;
+    }
+
+    static string CardName(int index)
+    {
+        return index >= 0 && index < Card.TotalCardCount ? Card.GetNameByIndex(index).Current.Trim() : $"card #{index}";
+    }
+
+    static string KindName(int kind)
+    {
+        return CardKind.Kinds.TryGetValue((byte)kind, out string? name) && kind < 32 ? name.ToUpperInvariant() : $"TYPE {kind}";
+    }
+
+    static string AttributeName(int attribute)
+    {
+        return attribute >= 0 && attribute < CardAttribute.AttributeNames.Length
+            ? CardAttribute.AttributeNames[attribute].ToUpperInvariant()
+            : $"ATTRIBUTE {attribute}";
+    }
+
+    static string Terrain(int terrain)
+    {
+        return terrain >= 0 && terrain < TerrainNames.Length ? TerrainNames[terrain] : $"TERRAIN {terrain}";
+    }
+
+    static string Turns(int turns)
+    {
+        return turns >= 255 ? "permanently" : $"for {turns} {Plural(turns, "turn")}";
+    }
+
+    static string Article(string word)
+    {
+        return word.Length > 0 && "AEIOUaeiou".Contains(word[0]) ? "an" : "a";
+    }
+
+    static string Plural(int count, string word)
+    {
+        return count == 1 ? word : word + "s";
+    }
+
+    static string JoinList(List<string> items)
+    {
+        return items.Count switch {
+            0 => "",
+            1 => items[0],
+            _ => string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1]
+        };
+    }
+
+    static string Cap(string text)
+    {
+        return text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    static string LowerFirst(string text)
+    {
+        return text.Length > 1 && char.IsUpper(text[0]) && char.IsLower(text[1]) ? char.ToLowerInvariant(text[0]) + text[1..] : text;
+    }
+
+    static string Finish(string sentence)
+    {
+        sentence = sentence.Trim();
+        return sentence.EndsWith('!') || sentence.EndsWith('.') ? sentence : sentence + "!";
+    }
+
+    /// <summary>Word wraps to the in-game text box width using explicit line breaks</summary>
+    public static string Wrap(string text)
+    {
+        var lines = new List<string>();
+        var line = new StringBuilder();
+        foreach (string word in text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (line.Length > 0 && line.Length + 1 + word.Length > LineWidth)
+            {
+                lines.Add(line.ToString());
+                line.Clear();
+            }
+            if (line.Length > 0)
+            {
+                line.Append(' ');
+            }
+            line.Append(word);
+        }
+        if (line.Length > 0)
+        {
+            lines.Add(line.ToString());
+        }
+        return string.Join("\n", lines);
+    }
+
+    #endregion
+}
