@@ -73,6 +73,8 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bAiDoubleTap;
     [JsonInclude] public bool bFastIntro;
     [JsonInclude] public bool bUserToggledFastIntro = false;
+    [JsonInclude] public bool bSlusExtension;
+    [JsonInclude] public bool bUserToggledSlusExtension = false;
     [JsonInclude] public bool bUnlockFusions;
     [JsonInclude] public bool bCameraFix;
     [JsonInclude] public bool bExpandedZoom;
@@ -281,6 +283,7 @@ public class GameplayPatchesWindow : IImGuiWindow
                 
                 // Keeping the Fast Intro auto-toggle
                 bFastIntro = IsUsingFastIntroMods();
+                bSlusExtension = IsUsingSlusExtensionMods();
 
                 ImGui.PopFont();
                 ImGui.EndTabItem();
@@ -632,6 +635,16 @@ public class GameplayPatchesWindow : IImGuiWindow
         // Fast Intro Notice
         ImGui.TextColored(new GuiColour(Color.Orange).value, "  Other patches tagged [Fast] require\n" +
                                                                     "  Fast Intro and will enable it.");
+
+        if (ImGui.Checkbox("[General] SLUS Extension", ref bSlusExtension))
+        {
+            bUserToggledSlusExtension = !bUserToggledSlusExtension;
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Adds a 28 KB code region to the game executable (RAM 0x1FF8000-0x1FFF000) for new code\n" +
+                             "Unticked with no [Ext] patch enabled, the executable is restored to vanilla");
+        ImGui.TextColored(new GuiColour(Color.Orange).value, "  Other patches tagged [Ext] require\n" +
+                                                                    "  the SLUS Extension and will enable it.");
         
         ImGui.Checkbox("[General / Fast] All Custom Duels", ref bAllCustomDuels);
         if (ImGui.IsItemHovered())
@@ -790,14 +803,14 @@ public class GameplayPatchesWindow : IImGuiWindow
             terrainBuffAmount = Math.Clamp(terrainBuffAmount, 0, 9999);
             ImGui.InputInt("##terrainBuff", ref terrainBuffAmount, 100);
         }
-        
+
         ImGui.Checkbox("[Duel] Exodia from Hand", ref bExodiaFromHand);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Exodia's win condition works from Hand, not on the Field");
         }
 
-        ImGui.Checkbox("[Duel] Unified Monster and Magic Effects", ref bUnifiedEffects);
+        ImGui.Checkbox("[Duel / Ext] Unified Monster and Magic Effects", ref bUnifiedEffects);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Lets monster effect slots use magic effects. Work in progress.\nCurrently: a Flip effect can use Reveal Hand, MNFF, Swap ATK/DEF, Buff DEF, Magic Drain,\nEarthshaker and Flip & Spellbind (0x1D 0x20 0x21 0x22 0x27 0x28 0x49), resolved like the spell.\nThe monster is included in its own targets when the target settings match it.");
@@ -1054,6 +1067,8 @@ public class GameplayPatchesWindow : IImGuiWindow
     public void ReadGameplayPatchesFromIso()
     {
         bUserToggledFastIntro = new FastIntro().IsApplied();
+        bUserToggledSlusExtension = new SlusExtension().IsApplied();
+        bSlusExtension = bUserToggledSlusExtension;
         bAiDoubleTap = new AIFasterTurnPassing().IsApplied();
         bCameraFix = new EmulatorCameraFix().IsApplied();
         bExpandedZoom = new ExpandedZoom().IsApplied();
@@ -1240,6 +1255,11 @@ public class GameplayPatchesWindow : IImGuiWindow
             RestoreNoppedTutorials();
         }
         new FastIntro().ApplyOrRemove(bFastIntro);
+        bSlusExtension = IsUsingSlusExtensionMods() || bSlusExtension;
+        if (bSlusExtension)
+        {
+            new SlusExtension().ApplyOrRemove(true);
+        }
         new AIFasterTurnPassing().ApplyOrRemove(bAiDoubleTap);
 
 
@@ -1271,6 +1291,10 @@ public class GameplayPatchesWindow : IImGuiWindow
         new UnifiedEffects().ApplyOrRemove(bUnifiedEffects);
         new OnDemandCardArt().ApplyOrRemove(bOnDemandCardArt);
         new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
+        if (!bSlusExtension)
+        {
+            new SlusExtension().ApplyOrRemove(false);
+        }
 
         ApplyValuePatches();
 
@@ -1897,6 +1921,11 @@ public class GameplayPatchesWindow : IImGuiWindow
         }
     }
 
+    public bool IsUsingSlusExtensionMods()
+    {
+        return bUnifiedEffects || bUserToggledSlusExtension;
+    }
+
     public bool IsUsingFastIntroMods()
     {
         return bSaveCustomSlotRewards || bAiDoubleTap || bAllCustomDuels ||
@@ -1915,6 +1944,8 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bAiDoubleTap", out JsonElement e)) bAiDoubleTap = e.GetBoolean();
         if (root.TryGetProperty("bFastIntro", out e)) bFastIntro = e.GetBoolean();
         if (root.TryGetProperty("bUserToggledFastIntro", out e)) bUserToggledFastIntro = e.GetBoolean();
+        if (root.TryGetProperty("bSlusExtension", out e)) bSlusExtension = e.GetBoolean();
+        if (root.TryGetProperty("bUserToggledSlusExtension", out e)) bUserToggledSlusExtension = e.GetBoolean();
         if (root.TryGetProperty("bUnlockFusions", out e)) bUnlockFusions = e.GetBoolean();
         if (root.TryGetProperty("bCameraFix", out e)) bCameraFix = e.GetBoolean();
         if (root.TryGetProperty("bExpandedZoom", out e)) bExpandedZoom = e.GetBoolean();
