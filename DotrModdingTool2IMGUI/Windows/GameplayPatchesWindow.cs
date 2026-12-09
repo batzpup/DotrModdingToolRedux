@@ -87,6 +87,8 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
     [JsonInclude] public bool bUnifiedEffects;
+    [JsonInclude] public bool bRitualVariableSacrifices;
+    [JsonInclude] public bool bOnDemandCardArt;
     [JsonInclude] public bool bInvertMonsterBattleWithButtonPress;
 
     [JsonInclude] public int CurrentRule;
@@ -640,6 +642,12 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.EndTooltip();
         }
         
+        ImGui.Checkbox("[General] Load missing card art", ref bOnDemandCardArt);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Cards that are in neither deck nor the PicPack list load their picture when first shown in a duel");
+        }
+
         // Insert any other General, non-AI patch
         
         // Handles separation so Render() keeps clean
@@ -795,6 +803,12 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.SetTooltip("Lets monster effect slots use magic effects. Work in progress.\nCurrently: a Flip effect can use Reveal Hand, MNFF, Swap ATK/DEF, Buff DEF, Magic Drain,\nEarthshaker and Flip & Spellbind (0x1D 0x20 0x21 0x22 0x27 0x28 0x49), resolved like the spell.\nThe monster is included in its own targets when the target settings match it.");
         }
         
+        ImGui.Checkbox("[Duel] Rituals can require 1-3 sacrifices", ref bRitualVariableSacrifices);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Ritual sacrifice slots can be set to None, so a ritual can need 1, 2 or 3 sacrifices");
+        }
+
         // Option Management
         
         ImGui.Checkbox("[Duel] Hold Cross(X) during battles to invert \"Monster Battle\" setting", ref bInvertMonsterBattleWithButtonPress);
@@ -1058,6 +1072,8 @@ public class GameplayPatchesWindow : IImGuiWindow
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
         bUnifiedEffects = new UnifiedEffects().IsApplied();
         EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
+        bOnDemandCardArt = new OnDemandCardArt().IsApplied();
+        bRitualVariableSacrifices = new RitualVariableSacrifices().IsApplied();
         bInvertMonsterBattleWithButtonPress = new InvertMonsterBattleWithButtonPress().IsApplied();
         ReadValuesFromIso();
         ReadAiPatches();
@@ -1253,6 +1269,8 @@ public class GameplayPatchesWindow : IImGuiWindow
         new DcRuleChanges().Apply((DcRules)CurrentRule);
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
         new UnifiedEffects().ApplyOrRemove(bUnifiedEffects);
+        new OnDemandCardArt().ApplyOrRemove(bOnDemandCardArt);
+        new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
 
         ApplyValuePatches();
 
@@ -1911,6 +1929,8 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bInvertMonsterBattleWithButtonPress", out e)) bInvertMonsterBattleWithButtonPress = e.GetBoolean();
         if (root.TryGetProperty("bExodiaFromHand", out e)) bExodiaFromHand = e.GetBoolean();
         if (root.TryGetProperty("bUnifiedEffects", out e)) bUnifiedEffects = e.GetBoolean();
+        if (root.TryGetProperty("bOnDemandCardArt", out e)) bOnDemandCardArt = e.GetBoolean();
+        if (root.TryGetProperty("bRitualVariableSacrifices", out e)) bRitualVariableSacrifices = e.GetBoolean();
         if (root.TryGetProperty("bCustomResources", out e)) bCustomResources = e.GetBoolean();
 
         if (root.TryGetProperty("CurrentRule", out e)) CurrentRule = e.GetInt32();

@@ -59,6 +59,9 @@ public class DataAccess
     public const int DestinyPoolCount = 7;
     public const int DestinyPoolSize = 6;
 
+    public const int RitualSacrificeFunctionOffset = 0x254C90 - IsoSlusRamOffset;
+    public const int RitualSacrificeTableOffset = 0x254CE0 - IsoSlusRamOffset;
+    public const int RitualSacrificeEntryByteSize = 16;
 
     public const int PictureIsoOffset = 0x1250800;
     public const int PictureSize = 0x4800;
@@ -375,6 +378,24 @@ public class DataAccess
             }
         }
 
+    }
+
+    // Every offset in the tool is for the USA release, so other games and regions cannot be loaded
+    public static bool IsDotrIso(string filePath)
+    {
+        using FileStream isoStream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        try
+        {
+            using CDReader isoFile = new CDReader(isoStream, true);
+            using StreamReader systemConfig = new StreamReader(isoFile.OpenFile("SYSTEM.CNF", FileMode.Open, FileAccess.Read));
+            return systemConfig.ReadToEnd().Contains("SLUS_205.15");
+        }
+        catch (Exception e)
+        {
+            // Not an ISO9660 disc, or one without a SYSTEM.CNF
+            Console.WriteLine($"Could not identify {filePath}: {e.Message}");
+            return false;
+        }
     }
 
     public void OpenIso(string filePath)
@@ -697,6 +718,27 @@ public class DataAccess
                 fileStream.Write(buffer, 0, buffer.Length);
             }
         }
+    }
+
+    public void LoadRitualData()
+    {
+        if (!CheckIfPatchApplied(RitualSacrificeFunctionOffset, RitualData.TableLookupCode))
+        {
+            RitualData.LoadVanilla();
+            return;
+        }
+        RitualData.LoadFromBytes(ReadBytes(RitualSacrificeTableOffset, RitualSacrificeEntryByteSize * RitualData.RitualCount));
+    }
+
+    public void SaveRitualData()
+    {
+        byte[] tableBytes = RitualData.TableBytes;
+        if (!CheckIfPatchApplied(RitualSacrificeFunctionOffset, RitualData.TableLookupCode) && tableBytes.SequenceEqual(RitualData.VanillaTableBytes))
+        {
+            return;
+        }
+        ApplyPatch(RitualSacrificeFunctionOffset, RitualData.TableLookupCode);
+        ApplyPatch(RitualSacrificeTableOffset, tableBytes);
     }
 
     public bool CheckIfPatchApplied(int offset, byte[] patch)

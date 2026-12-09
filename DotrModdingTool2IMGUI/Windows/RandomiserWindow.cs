@@ -2222,14 +2222,15 @@ SD:   5000");
             foreach (DotrMap map in DataAccess.Instance.maps)
             {
 
-                int currentCrushAmount = 0;
-                int currentLabAmount = 0;
+                int[] terrainCounts = new int[10];
                 if (!swapTiles)
                 {
                     for (var index0 = 0; index0 < map.tiles.GetLength(0); index0++)
                     for (var index1 = 0; index1 < map.tiles.GetLength(1); index1++)
                     {
-                        map.tiles[index0, index1] = GetRandomTerrain();
+                        Terrain newTerrain = GetRandomTerrainWithinLimits(terrainCounts);
+                        terrainCounts[(int)newTerrain]++;
+                        map.tiles[index0, index1] = newTerrain;
                     }
                 }
                 else
@@ -2237,71 +2238,38 @@ SD:   5000");
                     Dictionary<Terrain, Terrain> terrainSwapMap = new Dictionary<Terrain, Terrain>();
                     for (int i = 0; i < 10; i++)
                     {
-                        Terrain originalTerrain = (Terrain)i;
-                        Terrain newTerrain = GetRandomTerrain();
-                        terrainSwapMap[originalTerrain] = newTerrain;
-                        changeLog.RandomiserMapChanges.TerrainChanges.Add(new TerrainChange(Map.DuelistMaps[mapId].Current,
-                            originalTerrain.ToString(), newTerrain.ToString()));
+                        terrainSwapMap[(Terrain)i] = GetRandomTerrainWithinLimits(terrainCounts);
                     }
 
                     for (var index0 = 0; index0 < map.tiles.GetLength(0); index0++)
                     for (var index1 = 0; index1 < map.tiles.GetLength(1); index1++)
                     {
-
-                        Terrain swapResult = terrainSwapMap[map.tiles[index0, index1]];
-                        if (swapResult == Terrain.Crush)
+                        Terrain originalTerrain = map.tiles[index0, index1];
+                        Terrain swapResult = terrainSwapMap[originalTerrain];
+                        if (terrainCounts[(int)swapResult] >= GetTerrainLimit(swapResult))
                         {
-                            if (currentCrushAmount < maxCrushTiles)
+                            // Limit reached, remap every terrain that was swapping to this one
+                            foreach (Terrain key in terrainSwapMap.Keys.ToList())
                             {
-                                currentCrushAmount++;
-                            }
-                            else
-                            {
-                                foreach (var kvp in terrainSwapMap)
+                                if (terrainSwapMap[key] == swapResult)
                                 {
-                                    if (kvp.Value == Terrain.Crush)
-                                    {
-                                        Terrain newTerrain = GetRandomTerrain();
-                                        while (newTerrain == Terrain.Crush)
-                                        {
-                                            newTerrain = GetRandomTerrain();
-                                        }
-                                        terrainSwapMap[kvp.Key] = newTerrain;
-
-                                    }
+                                    terrainSwapMap[key] = GetRandomTerrainWithinLimits(terrainCounts);
                                 }
-                                swapResult = terrainSwapMap[map.tiles[index0, index1]];
                             }
-
+                            swapResult = terrainSwapMap[originalTerrain];
                         }
-                        else if (swapResult == Terrain.Labyrinth)
-                        {
-                            if (currentLabAmount < maxLabTiles)
-                            {
-                                currentLabAmount++;
-                            }
-                            else
-                            {
-                                foreach (var kvp in terrainSwapMap)
-                                {
-                                    if (kvp.Value == Terrain.Labyrinth)
-                                    {
-                                        Terrain newTerrain = GetRandomTerrain();
-                                        while (newTerrain == Terrain.Labyrinth)
-                                        {
-                                            newTerrain = GetRandomTerrain();
-                                        }
-                                        terrainSwapMap[kvp.Key] = newTerrain;
-
-                                    }
-                                }
-                                swapResult = terrainSwapMap[map.tiles[index0, index1]];
-                            }
-                        }
+                        terrainCounts[(int)swapResult]++;
                         map.tiles[index0, index1] = swapResult;
+                    }
+
+                    foreach (var kvp in terrainSwapMap)
+                    {
+                        changeLog.RandomiserMapChanges.TerrainChanges.Add(new TerrainChange(Map.DuelistMaps[mapId].Current,
+                            kvp.Key.ToString(), kvp.Value.ToString()));
                     }
                 }
                 EnsureTraversableMap(map);
+                EnforceTerrainLimits(map);
                 mapId++;
             }
         }
@@ -2341,6 +2309,52 @@ SD:   5000");
     Terrain GetRandomTerrain()
     {
         return (Terrain)GetRandomValue(0, 10);
+    }
+
+    int GetTerrainLimit(Terrain terrain)
+    {
+        return terrain switch
+        {
+            Terrain.Crush => maxCrushTiles,
+            Terrain.Labyrinth => maxLabTiles,
+            Terrain.Toon => maxToonTiles,
+            _ => int.MaxValue
+        };
+    }
+
+    Terrain GetRandomTerrainWithinLimits(int[] terrainCounts, bool allowLabyrinth = true)
+    {
+        Terrain terrain;
+        do
+        {
+            terrain = GetRandomTerrain();
+        } while (terrainCounts[(int)terrain] >= GetTerrainLimit(terrain) || (!allowLabyrinth && terrain == Terrain.Labyrinth));
+        return terrain;
+    }
+
+    // EnsureTraversableMap can turn labyrinth into capped terrain, so trim any excess afterwards
+    void EnforceTerrainLimits(DotrMap map)
+    {
+        int[] terrainCounts = new int[10];
+        foreach (Terrain terrain in map.tiles)
+        {
+            terrainCounts[(int)terrain]++;
+        }
+
+        for (var index0 = 0; index0 < map.tiles.GetLength(0); index0++)
+        for (var index1 = 0; index1 < map.tiles.GetLength(1); index1++)
+        {
+            Terrain terrain = map.tiles[index0, index1];
+            if (terrain == Terrain.Labyrinth || terrainCounts[(int)terrain] <= GetTerrainLimit(terrain))
+            {
+                continue;
+            }
+            terrainCounts[(int)terrain]--;
+            // Never replace with labyrinth so the map stays traversable
+            Terrain newTerrain = GetRandomTerrainWithinLimits(terrainCounts, false);
+            terrainCounts[(int)newTerrain]++;
+            map.tiles[index0, index1] = newTerrain;
+        }
     }
 
     void RandomiseCardConstData()
