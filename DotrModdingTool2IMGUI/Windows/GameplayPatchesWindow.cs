@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System.Buffers.Binary;
+using System.Drawing;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -116,6 +117,19 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public int reincarnationCount;
     [JsonInclude] public int terrainBuffAmount;
     [JsonInclude] public int leaderRecovery;
+
+    [JsonInclude] public bool bLeaderTypeStrength;
+    [JsonInclude] public bool typeBuffFlat;
+    [JsonInclude] public int typeBuffPerLevel = 100;
+    [JsonInclude] public int typeBuffCap = 500;
+    [JsonInclude] public int typeBuffFlatValue = 300;
+    [JsonInclude] public bool typeDebuffFlat;
+    [JsonInclude] public int typeDebuffPerLevel = 100;
+    [JsonInclude] public int typeDebuffCap = 500;
+    [JsonInclude] public int typeDebuffFlatValue = 300;
+
+    [JsonInclude] public bool bTerrainAgreement;
+    [JsonInclude] public TerrainAgreement[] terrainAgreements = TerrainAgreementPatch.Vanilla();
 
     [JsonInclude] public int maxCardLimitInDeck;
     [JsonInclude] public int defaultZoom = 200; // !!! ??? UNUSED ; probably not 200
@@ -778,7 +792,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Allows fusions between any 2 card types as long as they are not power-ups");
         }
-        
+
+        ImGui.Checkbox("[Duel] Remove Exp loss", ref bRemoveExpLoss);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Cards no longer lose any EXP ever");
+        }
+
         ImGui.Checkbox("[Duel] Change Terrain buff amount", ref bTerrainBuff);
         if (ImGui.IsItemHovered())
         {
@@ -818,7 +838,18 @@ public class GameplayPatchesWindow : IImGuiWindow
                 "Checks both controllers, so either local player can trigger it during multiplayer.");
             ImGui.EndTooltip();
         }
-        
+
+        ImGui.Checkbox("[Duel] Customize Terrain strengths / weaknesses", ref bTerrainAgreement);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Choose which monster kinds are strong (powered up) or weak (powered down) on each Terrain.\n" +
+                             "Toon Terrain stays vanilla: Toon cards strong, all other monsters weak.");
+        }
+        if (bTerrainAgreement)
+        {
+            DrawTerrainAgreementTable();
+        }
+
         // Insert any other Duel mechanic patch
         
         // Handles separation so Render() keeps clean
@@ -957,12 +988,6 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // Leader mechanics
         
-        ImGui.Checkbox("[Leader] Remove Exp loss", ref bRemoveExpLoss);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Cards no longer lose any EXP ever");
-        }
-        
         // Leader Skill customization
         
         ImGui.Checkbox("[Leader] Customize 'LP Recovery' Leader Ability", ref bDeckLeaderRecovery);
@@ -975,14 +1000,26 @@ public class GameplayPatchesWindow : IImGuiWindow
             leaderRecovery = Math.Clamp(leaderRecovery, 50, 9999);
             ImGui.InputInt("##leaderRecovery", ref leaderRecovery, 50);
         }
-        
+
         ImGui.Checkbox("[Leader / Fast] Toon Leaders change Terrain to TOON", ref bToonLeaderLandChange);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("If a Deck Leader with the Terrain Change Leader Ability is \n" +
                              "Strong on TOON, its Ability will create TOON Terrain instead");
         }
-        
+
+        ImGui.Checkbox("[Leader] Customize type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Change how much 'Increased strength for same type friendlies' adds and\n" +
+                "'Weaken specific enemy type' subtracts. Vanilla: leader level x 100, capped at 500.");
+        }
+        if (bLeaderTypeStrength)
+        {
+            DrawLeaderTypeFormula("Same type friendlies (bonus)", "typeBuff", ref typeBuffFlat, ref typeBuffPerLevel, ref typeBuffCap, ref typeBuffFlatValue);
+            DrawLeaderTypeFormula("Weaken enemy type (penalty)", "typeDebuff", ref typeDebuffFlat, ref typeDebuffPerLevel, ref typeDebuffCap, ref typeDebuffFlatValue);
+        }
+
         // Insert any other Leader Skill patch
         
         // Handles separation so Render() keeps clean
@@ -1085,8 +1122,207 @@ public class GameplayPatchesWindow : IImGuiWindow
     }
 
 
+    void DrawTerrainAgreementTable()
+    {
+        if (ImGui.Button("Reset to vanilla##terrainAgreement"))
+        {
+            terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        ImGuiTableFlags flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##terrainAgreementTable", 3, flags))
+        {
+            return;
+        }
+        ImGui.TableSetupColumn("Terrain", ImGuiTableColumnFlags.WidthFixed, 110);
+        ImGui.TableSetupColumn("Strong on", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Weak on", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableHeadersRow();
+
+        for (int t = 0; t < TerrainAgreementPatch.TerrainCount; t++)
+        {
+            // Toon terrain is locked to vanilla by the patch, so it is not shown.
+            if (t == (int)Terrain.Toon && !TerrainAgreementPatch.AllowToonTerrainEdits)
+            {
+                continue;
+            }
+
+            ImGui.TableNextRow();
+            ImGui.TableSetColumnIndex(0);
+            ImGui.Text(((Terrain)t).ToString());
+
+            ImGui.TableSetColumnIndex(1);
+            if (t == (int)Terrain.Toon)
+            {
+                ImGui.TextDisabled("Toon cards (always)");
+                ImGui.SameLine();
+            }
+            DrawTerrainKindList(t, AgreementState.PoweredUp);
+
+            ImGui.TableSetColumnIndex(2);
+            DrawTerrainKindList(t, AgreementState.PoweredDown);
+        }
+        ImGui.EndTable();
+    }
+
+    /// One cell of the terrain table: the kinds in this state as removable chips, then a "+" to add one.
+    void DrawTerrainKindList(int terrain, AgreementState state)
+    {
+        Vector4 chipColour = state == AgreementState.PoweredUp ? new Vector4(0.15f, 0.55f, 0.2f, 1f) : new Vector4(0.6f, 0.15f, 0.15f, 1f);
+        string listId = $"{(state == AgreementState.PoweredUp ? "strong" : "weak")}{terrain}";
+        bool first = true;
+
+        ImGui.PushStyleColor(ImGuiCol.Button, chipColour);
+        foreach (CardKind.CardKindEnum kind in terrainAgreements[terrain].KindsIn(state))
+        {
+            string label = $"{CardKind.Kinds[(byte)kind]}  x";
+            PlaceNextChip(label, first);
+            first = false;
+            if (ImGui.SmallButton($"{label}##{listId}_{(int)kind}"))
+            {
+                terrainAgreements[terrain].SetState(kind, AgreementState.NoChange);
+            }
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Click to remove");
+            }
+        }
+        ImGui.PopStyleColor();
+
+        PlaceNextChip("+", first);
+        if (ImGui.SmallButton($"+##add_{listId}"))
+        {
+            ImGui.OpenPopup($"addPopup_{listId}");
+        }
+        if (ImGui.BeginPopup($"addPopup_{listId}"))
+        {
+            AgreementState otherState = state == AgreementState.PoweredUp ? AgreementState.PoweredDown : AgreementState.PoweredUp;
+            string otherListName = otherState == AgreementState.PoweredUp ? "strong" : "weak";
+            for (int k = 0; k < TerrainAgreementPatch.KindCount; k++)
+            {
+                CardKind.CardKindEnum kind = (CardKind.CardKindEnum)k;
+                AgreementState current = terrainAgreements[terrain].GetState(kind);
+                if (current == state)
+                {
+                    continue;
+                }
+                // Picking a kind from the other list moves it here.
+                string name = current == otherState ? $"{CardKind.Kinds[(byte)k]} (move from {otherListName})" : CardKind.Kinds[(byte)k];
+                if (ImGui.Selectable(name))
+                {
+                    terrainAgreements[terrain].SetState(kind, state);
+                }
+            }
+            ImGui.EndPopup();
+        }
+    }
+
+    /// Keeps chips on the current line while they fit, otherwise wraps to the next line.
+    static void PlaceNextChip(string label, bool first)
+    {
+        if (first)
+        {
+            return;
+        }
+        float chipWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < chipWidth)
+        {
+            ImGui.NewLine();
+        }
+    }
+
+    static void DrawLeaderTypeFormula(string label, string id, ref bool flat, ref int perLevel, ref int cap, ref int flatValue)
+    {
+        int max = LeaderTypeStrengthPatch.MaxValue;
+        ImGui.Indent();
+        ImGui.Text(label);
+        ImGui.Checkbox($"Flat value##{id}Flat", ref flat);
+        if (flat)
+        {
+            ImGui.InputInt($"Amount##{id}FlatValue", ref flatValue, 50);
+            flatValue = Math.Clamp(flatValue, 0, max);
+        }
+        else
+        {
+            ImGui.InputInt($"Per leader level##{id}PerLevel", ref perLevel, 10);
+            perLevel = Math.Clamp(perLevel, 0, max);
+            ImGui.InputInt($"Cap##{id}Cap", ref cap, 50);
+            cap = Math.Clamp(cap, 0, max);
+        }
+        ImGui.Unindent();
+    }
+
+    static LeaderTypeStrengthPatch.Formula ToLeaderTypeFormula(bool flat, int perLevel, int cap, int flatValue)
+    {
+        return flat
+            ? new LeaderTypeStrengthPatch.Formula { PerLevel = 0, Flat = flatValue, Cap = flatValue }
+            : new LeaderTypeStrengthPatch.Formula { PerLevel = perLevel, Flat = 0, Cap = cap };
+    }
+
+    static void FromLeaderTypeFormula(LeaderTypeStrengthPatch.Formula f, out bool flat, ref int perLevel, ref int cap, ref int flatValue)
+    {
+        flat = f.PerLevel == 0;
+        if (flat)
+        {
+            flatValue = f.Flat;
+        }
+        else
+        {
+            perLevel = f.PerLevel;
+            cap = f.Cap;
+        }
+    }
+
+    /// Reads one formula block back from an ISO that has LeaderTypeStrengthPatch applied.
+    /// Each value is the 16-bit immediate (low half) of an instruction word in the block.
+    LeaderTypeStrengthPatch.Formula ReadLeaderTypeFormulaFromIso(int formulaWord)
+    {
+        int blockLocation = LeaderTypeStrengthPatch.patchLocation + formulaWord * 4;
+        return new LeaderTypeStrengthPatch.Formula {
+            PerLevel = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.PerLevelOffset * 4, 2), 0),
+            Flat = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.FlatOffset * 4, 2), 0),
+            Cap = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.CapOffset * 4, 2), 0),
+        };
+    }
+
+    /// Reads the terrain agreement table back from an ISO that has TerrainAgreementPatch applied.
+    TerrainAgreement[] ReadTerrainAgreementsFromIso()
+    {
+        byte[] table = dataAccess.ReadBytes(TerrainAgreementPatch.tableLocation, TerrainAgreementPatch.TableByteLength);
+        TerrainAgreement[] agreements = new TerrainAgreement[TerrainAgreementPatch.TerrainCount];
+        for (int terrain = 0; terrain < TerrainAgreementPatch.TerrainCount; terrain++)
+        {
+            // Each entry is 8 bytes: powered-up mask, then powered-down mask (PS2 is little-endian).
+            int entryOffset = terrain * 8;
+            // The toon-cards bit is managed by the patch, not shown in the editor.
+            uint poweredUp = BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(entryOffset)) & ~TerrainAgreementPatch.ToonCardsBit;
+            uint poweredDown = BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(entryOffset + 4));
+            agreements[terrain] = new TerrainAgreement(poweredUp, poweredDown);
+        }
+        return agreements;
+    }
+
     void ReadValuesFromIso()
     {
+        bTerrainAgreement = new TerrainAgreementPatch().IsApplied();
+        if (bTerrainAgreement)
+        {
+            terrainAgreements = ReadTerrainAgreementsFromIso();
+        }
+        else
+        {
+            terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        bLeaderTypeStrength = new LeaderTypeStrengthPatch().IsApplied();
+        if (bLeaderTypeStrength)
+        {
+            LeaderTypeStrengthPatch.Formula buff = ReadLeaderTypeFormulaFromIso(LeaderTypeStrengthPatch.BuffFormulaWord);
+            LeaderTypeStrengthPatch.Formula debuff = ReadLeaderTypeFormulaFromIso(LeaderTypeStrengthPatch.DebuffFormulaWord);
+            FromLeaderTypeFormula(buff, out typeBuffFlat, ref typeBuffPerLevel, ref typeBuffCap, ref typeBuffFlatValue);
+            FromLeaderTypeFormula(debuff, out typeDebuffFlat, ref typeDebuffPerLevel, ref typeDebuffCap, ref typeDebuffFlatValue);
+        }
 
         bDeckLeaderRecovery = new ChangeLpRecovery().IsApplied();
         if (bDeckLeaderRecovery)
@@ -1468,7 +1704,11 @@ public class GameplayPatchesWindow : IImGuiWindow
                 new byte[16] { 0x0c, 0xfe, 0xb5, 0x26, 0x01, 0x00, 0x03, 0x24, 0x04, 0x00, 0x43, 0x50, 0xf4, 0x01, 0xb5, 0x26 });
         }
         new ChangeLpRecovery().ApplyOrRemove(bDeckLeaderRecovery, leaderRecovery);
+        new LeaderTypeStrengthPatch().ApplyOrRemove(bLeaderTypeStrength,
+            ToLeaderTypeFormula(typeBuffFlat, typeBuffPerLevel, typeBuffCap, typeBuffFlatValue),
+            ToLeaderTypeFormula(typeDebuffFlat, typeDebuffPerLevel, typeDebuffCap, typeDebuffFlatValue));
 
+        new TerrainAgreementPatch().ApplyOrRemove(bTerrainAgreement, terrainAgreements);
         new CardDeckLimitPatch().ApplyOrRemove(bMaxCardLimitInDeck, maxCardLimitInDeck);
         //new DefaultZoomPatch().ApplyOrRemove(bChangeDefaultZoom, defaultZoom);
     }
@@ -1945,7 +2185,19 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("reincarnationCount", out e)) reincarnationCount = e.GetInt32();
         if (root.TryGetProperty("terrainBuffAmount", out e)) terrainBuffAmount = e.GetInt32();
         if (root.TryGetProperty("leaderRecovery", out e)) leaderRecovery = e.GetInt32();
+        if (root.TryGetProperty("bLeaderTypeStrength", out e)) bLeaderTypeStrength = e.GetBoolean();
+        if (root.TryGetProperty("typeBuffFlat", out e)) typeBuffFlat = e.GetBoolean();
+        if (root.TryGetProperty("typeBuffPerLevel", out e)) typeBuffPerLevel = e.GetInt32();
+        if (root.TryGetProperty("typeBuffCap", out e)) typeBuffCap = e.GetInt32();
+        if (root.TryGetProperty("typeBuffFlatValue", out e)) typeBuffFlatValue = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffFlat", out e)) typeDebuffFlat = e.GetBoolean();
+        if (root.TryGetProperty("typeDebuffPerLevel", out e)) typeDebuffPerLevel = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffCap", out e)) typeDebuffCap = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffFlatValue", out e)) typeDebuffFlatValue = e.GetInt32();
         if (root.TryGetProperty("maxCardLimitInDeck", out e)) maxCardLimitInDeck = e.GetInt32();
+        if (root.TryGetProperty("bTerrainAgreement", out e)) bTerrainAgreement = e.GetBoolean();
+        if (root.TryGetProperty("terrainAgreements", out e) && e.GetArrayLength() == TerrainAgreementPatch.TerrainCount)
+            terrainAgreements = e.Deserialize<TerrainAgreement[]>();
 
         // -------- CustomSlots --------
         if (root.TryGetProperty("bSaveCustomSlotRewards", out e)) bSaveCustomSlotRewards = e.GetBoolean();

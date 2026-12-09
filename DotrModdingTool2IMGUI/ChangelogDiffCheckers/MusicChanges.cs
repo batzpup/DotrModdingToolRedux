@@ -26,8 +26,8 @@ public class MusicDiffChecker : IDiffChecker<MusicSnapshot>
             var currentKvp = currentSnapshot.music.ElementAt(i);
             if (oldKvp.Value != currentKvp.Value)
             {
-                string oldTrack = MusicEditorWindow.musicTracks[oldKvp.Value - 1].Remove(0, 2);
-                string newTrack = MusicEditorWindow.musicTracks[currentKvp.Value - 1].Remove(0, 2);
+                string oldTrack = MusicEditorWindow.musicTracks[oldKvp.Value - 1].Remove(0, 3);
+                string newTrack = MusicEditorWindow.musicTracks[currentKvp.Value - 1].Remove(0, 3);
                 result.Add(currentKvp.Key, $"{oldTrack} -> {newTrack}");
             }
         }
