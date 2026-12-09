@@ -97,7 +97,7 @@ namespace GameplayPatches
     public class TerrainAgreementPatch : Patch
     {
         public const int TerrainCount = 10;
-        public const int KindCount = 21;
+        public const int KindCount = CardKind.MonsterKindCount;
 
         public static readonly int patchLocation = 0x24DF80 - DataAccess.IsoSlusRamOffset;
         const int CodeByteLength = 38 * 4; // the table starts right after the code

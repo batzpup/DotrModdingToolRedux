@@ -1121,6 +1121,7 @@ public class EditorWindow
         dataAccess.SaveEnemyAiData(Enemies.AiBytes);
         dataAccess.SaveEnchantData();
         dataAccess.SaveDestinyDrawCards();
+        dataAccess.SaveDestinyDrawModifiers();
 
         Task.Run(async () => { await dataAccess.SaveImageData(); });
 
@@ -1210,6 +1211,7 @@ public class EditorWindow
         dataAccess.LoadEnemyAIData();
         dataAccess.LoadDecksData();
         dataAccess.LoadDestinyDrawCards();
+        dataAccess.LoadDestinyDrawModifiers();
         _generalEditorWindow.MapEditorWindow.LoadMapData();
         _generalEditorWindow.MapEditorWindow.LoadTreasureCardData();
         _generalEditorWindow.DeckEditorWindow.UpdateDeckData();
@@ -1232,7 +1234,7 @@ public class EditorWindow
 
     }
 
-    void OpenUrl(string url)
+    public static void OpenUrl(string url)
     {
         try
         {

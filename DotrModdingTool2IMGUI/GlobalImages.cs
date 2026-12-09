@@ -11,6 +11,8 @@ public class GlobalImages
     public Dictionary<CardColourType, IntPtr> CardFrames = new Dictionary<CardColourType, IntPtr>();
     public Dictionary<AttributeVisual, IntPtr> CardElements = new Dictionary<AttributeVisual, IntPtr>();
     public Dictionary<DeckLeaderRank,IntPtr> LeaderRanks = new Dictionary<DeckLeaderRank,IntPtr>();
+    public IntPtr RedRoseLeader;
+    public IntPtr WhiteRoseLeader;
     
     public static GlobalImages Instance
     {
@@ -117,6 +119,8 @@ public class GlobalImages
     {
         Terrain.Add(ETerrainImages.RedRose, ImageHelper.LoadImageImgui("Images.RedRose.png"));
         Terrain.Add(ETerrainImages.WhiteRose, ImageHelper.LoadImageImgui("Images.WhiteRose.png"));
+        RedRoseLeader = ImageHelper.LoadImageImgui("Images.redRoseLeader.png");
+        WhiteRoseLeader = ImageHelper.LoadImageImgui("Images.whiteDeckleader.png");
         Terrain.Add(ETerrainImages.Forest, ImageHelper.LoadImageImgui("Images.TerrainTiles.FOREST.PNG"));
         Terrain.Add(ETerrainImages.Wasteland, ImageHelper.LoadImageImgui("Images.TerrainTiles.WASTELAND.PNG"));
         Terrain.Add(ETerrainImages.Mountain, ImageHelper.LoadImageImgui("Images.TerrainTiles.MOUNTAIN.PNG"));

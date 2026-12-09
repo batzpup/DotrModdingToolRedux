@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using DiscUtils.Iso9660;
@@ -718,6 +718,16 @@ public class DataAccess
                 fileStream.Write(buffer, 0, buffer.Length);
             }
         }
+    }
+
+    public void LoadDestinyDrawModifiers()
+    {
+        new GameplayPatches.DestinyDrawModifierPatch().Read();
+    }
+
+    public void SaveDestinyDrawModifiers()
+    {
+        new GameplayPatches.DestinyDrawModifierPatch().ApplyOrRemove(!DestinyDrawData.ModifiersAreVanilla());
     }
 
     public void LoadRitualData()

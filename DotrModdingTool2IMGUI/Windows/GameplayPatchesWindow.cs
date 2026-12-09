@@ -11,6 +11,7 @@ public class GameplayPatchesWindow : IImGuiWindow
 {
     ImFontPtr HeadFont;
     ImFontPtr MainFont;
+    ImFontPtr CustomResourcesFont;
 
     DataAccess dataAccess = DataAccess.Instance;
 
@@ -211,6 +212,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         Instance = this;
         HeadFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 32);
         MainFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 28);
+        CustomResourcesFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 30);
         EditorWindow.OnIsoLoaded += OnIsoLoaded;
         MusicEditorWindow.OnSaveCustomMusic += onSaveMusicChanged;
     }
@@ -301,7 +303,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             }
             if (ImGui.BeginTabItem("Custom Resources"))
             {
-                ImGui.PushFont(MainFont);
+                ImGui.PushFont(CustomResourcesFont);
                 RenderCustomResources();
                 ImGui.PopFont();
                 ImGui.EndTabItem();
@@ -328,11 +330,14 @@ public class GameplayPatchesWindow : IImGuiWindow
     }
 
 
+    // The Custom Resources tab uses a larger real font size (not scaled, so no blur); widths follow the font size
+    const float CustomResourcesScale = 30f / 28f;
+
     void DrawDuelResourceEditor(string label, ref CustomDuelResource resource)
     {
         ImGui.Text(label);
 
-        ImGui.PushItemWidth(80); // Only needs to handle 5 figures ; leaves room for a third Panel
+        ImGui.PushItemWidth(80 * CustomResourcesScale); // Only needs to handle 5 figures ; leaves room for a third Panel
         if (bChangeLpCap)
         {
             ImGuiExt.InputUShort("LP", ref resource.LP, 0, lpCap);
@@ -377,9 +382,22 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         ImGui.BeginChild("Duel Selection", new Vector2(duelListWidth, height));
         ImGui.Checkbox("Use Custom Resources", ref bCustomResources);
-        ImGui.PushItemWidth(Math.Max(ImGui.CalcTextSize("Manawyddan Fab Llyr (Skull Knight)").X, duelListWidth * 0.80f));
-        ImGui.ListBox("##Duels", ref currentDuelIndex, CrEnemyNameArray, CrEnemyNameArray.Length, CrEnemyNameArray.Length);
-        ImGui.PopItemWidth();
+        float listWidth = Math.Max(ImGui.CalcTextSize("Manawyddan Fab Llyr (Skull Knight)").X, duelListWidth * 0.80f);
+        if (ImGui.BeginListBox("##Duels", new Vector2(listWidth, ImGui.GetContentRegionAvail().Y)))
+        {
+            for (int i = 0; i < CrEnemyNameArray.Length; i++)
+            {
+                if (ImGui.Selectable($"{CrEnemyNameArray[i]}##duel{i}", currentDuelIndex == i))
+                {
+                    currentDuelIndex = i;
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    GlobalImgui.RenderTooltipOpponentImage((EEnemyImages)(i + 1));
+                }
+            }
+            ImGui.EndListBox();
+        }
 
         ImGui.EndChild();
 
@@ -387,26 +405,46 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         ImGui.BeginChild("Resource Panel", new Vector2(resourcePanelWidth, height));
 
-        string redName = "Player";
-        string whiteName = "Player";
-        if (currentDuelIndex < 10 || currentDuelIndex == 19)
-        {
-            whiteName = CrEnemyNameArray[currentDuelIndex];
-        }
-        else
-        {
-            redName = CrEnemyNameArray[currentDuelIndex];
-        }
+        bool enemyIsWhite = currentDuelIndex < 10 || currentDuelIndex == 19;
+        IntPtr enemyFace = GlobalImages.Instance.Enemies[(EEnemyImages)(currentDuelIndex + 1)];
+        string enemyName = CrEnemyNameArray[currentDuelIndex];
 
-        ImGui.Dummy(new Vector2(0, 2)); // Tiny padding
+        string redName = enemyIsWhite ? "Player" : enemyName;
+        string whiteName = enemyIsWhite ? enemyName : "Player";
+        IntPtr redFace = enemyIsWhite ? GlobalImages.Instance.RedRoseLeader : enemyFace;
+        IntPtr whiteFace = enemyIsWhite ? enemyFace : GlobalImages.Instance.WhiteRoseLeader;
+
+        ImGui.Dummy(new Vector2(0, 6)); // Tiny padding
         ImGui.PushID($"red Resource {currentDuelIndex}");
-        DrawDuelResourceEditor($"Resources for {redName}", ref redDuelResource[currentDuelIndex]);
-        ImGui.Dummy(new Vector2(0, height / 16));
+        DrawDuelResourceSide(GlobalImages.Instance.Terrain[ETerrainImages.RedRose], redFace, redName,
+            ref redDuelResource[currentDuelIndex]);
         ImGui.PopID();
+        ImGui.Dummy(new Vector2(0, height / 32));
         ImGui.PushID($"White Resource {currentDuelIndex}");
-        DrawDuelResourceEditor($"Resources for {whiteName}", ref whiteDuelResource[currentDuelIndex]);
+        DrawDuelResourceSide(GlobalImages.Instance.Terrain[ETerrainImages.WhiteRose], whiteFace, whiteName,
+            ref whiteDuelResource[currentDuelIndex]);
         ImGui.PopID();
         ImGui.EndChild();
+    }
+
+    // Rose emblem on the left, duelist portrait above that side's resource inputs
+    void DrawDuelResourceSide(IntPtr roseImage, IntPtr duelistImage, string name, ref CustomDuelResource resource)
+    {
+        Vector2 roseSize = new Vector2(96, 96) * CustomResourcesScale;
+        Vector2 faceSize = new Vector2(96, 96) * CustomResourcesScale;
+
+        // Push the rose down so its top lines up with the LP box (below the portrait and the label)
+        float spacingY = ImGui.GetStyle().ItemSpacing.Y;
+        float lpOffset = faceSize.Y + spacingY + ImGui.GetTextLineHeight() + spacingY;
+        ImGui.BeginGroup();
+        ImGui.Dummy(new Vector2(roseSize.X, lpOffset - spacingY));
+        ImGui.Image(roseImage, roseSize);
+        ImGui.EndGroup();
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        ImGui.Image(duelistImage, faceSize);
+        DrawDuelResourceEditor($"Resources for {name}", ref resource);
+        ImGui.EndGroup();
     }
 
     void RenderExpEditor()
@@ -415,20 +453,22 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         //Guaranteeing minimum space for the Rank Table and buttons
         //Console.WriteLine("Available : " + ImGui.GetContentRegionAvail().X);
-        float ExpMinSpace = 200 ;
+        // Two button columns (preset values | mod values) side by side
+        Vector2 fullTextSize = ImGui.CalcTextSize("Recommended Hardcore");
+        float buttonWidth = fullTextSize.X + 12;
+        float ExpMinSpace = buttonWidth * 2 + ImGui.GetStyle().ItemSpacing.X + ImGui.GetStyle().WindowPadding.X * 2 + 8;
         ImGui.BeginChild("Rank Thresholds", new Vector2(Math.Max(ImGui.GetContentRegionAvail().X / 4, ExpMinSpace), ImGui.GetContentRegionAvail().Y));
         
         ImGui.PushFont(HeadFont);
         ImGui.Text("Rank Thresholds");
         ImGui.PopFont();
         
-        float availableSpace = ImGui.GetContentRegionAvail().X;
-        Vector2 fullTextSize = ImGui.CalcTextSize("Recommended Hardcore");
-        Vector2 expButtonSize = new Vector2( Math.Max(availableSpace * 0.7f, fullTextSize.X + 12), fullTextSize.Y + 8);
+        Vector2 expButtonSize = new Vector2(buttonWidth, fullTextSize.Y + 8);
         
         ImGui.Dummy(ExpPad);
         ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0.0f, 0.5f)); // Align Text to Left
         
+        ImGui.BeginGroup();
         ImGui.PushStyleColor(ImGuiCol.Button, DefaultColor);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, DefaultHover);
         if (ImGui.Button("Use Default values", expButtonSize))
@@ -450,12 +490,16 @@ public class GameplayPatchesWindow : IImGuiWindow
             rankExp = fixedHazelExp;
         }
         ImGui.PopStyleColor(2);
+        ImGui.EndGroup();
         
         // How about a button for Redux, SPEX or any specific mod's values
-        ImGui.Dummy(ExpPad);
-        
+        // Placed to the right of the preset buttons
+        ImGui.SameLine();
+        ImGui.BeginGroup();
         ImGui.PushStyleColor(ImGuiCol.Button, ModColor);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ModHover);
+        
+        
         if (ImGui.Button("Use Redux values", expButtonSize))
         {
             rankExp = reduxExp;
@@ -471,6 +515,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             rankExp = geminiExp;
         }
         ImGui.PopStyleColor(2);
+        ImGui.EndGroup();
         
         ImGui.PopStyleVar();
         ImGui.Dummy(ExpPad);
@@ -740,9 +785,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.BeginTooltip();
             ImGui.Text(
-                "Slots usually wait a random number of frames after pressing the button to stop\n" +
-                "This removes the random number of frames to wait");
-            ImGui.TextColored(new GuiColour(Color.Red).value, "Warning : This may in rare scenarios cause a card in the slots to become unobtainable");
+                "Slots normally add a random 0-2 card delay after you press stop\n" +
+                "This makes the delay always 1 card, so where a reel stops depends only on when you press\n" +
+                "Every card in the reel can still land");
             ImGui.EndTooltip();
         }
         
@@ -839,7 +884,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.EndTooltip();
         }
 
-        ImGui.Checkbox("[Duel] Customize Terrain strengths / weaknesses", ref bTerrainAgreement);
+        ImGui.Checkbox("[Duel] Customise Terrain strengths / weaknesses", ref bTerrainAgreement);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Choose which monster kinds are strong (powered up) or weak (powered down) on each Terrain.\n" +
@@ -950,7 +995,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         ImGui.Separator();
         ImGui.PopFont();
         
-        ImGui.Checkbox("[Deck] Customize Card Limitation", ref bMaxCardLimitInDeck);
+        ImGui.Checkbox("[Deck] Customise Card Limitation", ref bMaxCardLimitInDeck);
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
@@ -990,7 +1035,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // Leader Skill customization
         
-        ImGui.Checkbox("[Leader] Customize 'LP Recovery' Leader Ability", ref bDeckLeaderRecovery);
+        ImGui.Checkbox("[Leader] Customise 'LP Recovery' Leader Ability", ref bDeckLeaderRecovery);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Change the amount of LP recovered at the end of the turn");
@@ -1008,7 +1053,7 @@ public class GameplayPatchesWindow : IImGuiWindow
                              "Strong on TOON, its Ability will create TOON Terrain instead");
         }
 
-        ImGui.Checkbox("[Leader] Customize type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
+        ImGui.Checkbox("[Leader] Customise type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Change how much 'Increased strength for same type friendlies' adds and\n" +

@@ -129,18 +129,6 @@ namespace GameplayPatches
             return code;
         }
 
-        static byte[] ToBytes(uint[] words)
-        {
-            byte[] bytes = new byte[words.Length * 4];
-            for (int i = 0; i < words.Length; i++)
-            {
-                // PS2 code is little-endian.
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * 4), words[i]);
-            }
-            return bytes;
-        }
-
-
         public override bool IsApplied()
         {
             return dataAccess.CheckIfPatchApplied(patchLocation, ToBytes([Head[0], Head[1]]));
