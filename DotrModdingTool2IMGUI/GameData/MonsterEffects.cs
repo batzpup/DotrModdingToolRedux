@@ -612,6 +612,8 @@ public enum SearchModeTargeting
 
 public enum EffectId : byte
 {
+    // Equip and limited-range trap entries, behaviour hardcoded by card number
+    HardcodedByCard = 0x00,
     CancelPowerups = 0x01,
     TerrainChange = 0x02,
     Destruction = 0x04,
@@ -645,7 +647,7 @@ public enum EffectId : byte
     MagicalNeutralizingForceField = 0x20,
     SwapAllAttackAndDefense = 0x21,
     BuffDP = 0x22,
-    ShiftToAttack = 0x23,
+    ShiftPosition = 0x23,
     ReturnToDeck = 0x24,
     Teleport = 0x25,
     SummonAgain = 0x26,
@@ -678,7 +680,7 @@ public enum EffectId : byte
     BuffMonsterBy1kFor1kLP = 0x41,
     LoseLPPerSquare = 0x42,
     CancelMovementBonus = 0x43,
-    Unknown_44 = 0x44,
+    HideOwnCards_Unconfirmed = 0x44,
     Unknown_45 = 0x45,
     DestroyCardAfterTimer = 0x46,
     PauseSpellboundTimer = 0x47,

@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System.Buffers.Binary;
+using System.Drawing;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -10,6 +11,7 @@ public class GameplayPatchesWindow : IImGuiWindow
 {
     ImFontPtr HeadFont;
     ImFontPtr MainFont;
+    ImFontPtr CustomResourcesFont;
 
     DataAccess dataAccess = DataAccess.Instance;
 
@@ -120,6 +122,19 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public int terrainBuffAmount;
     [JsonInclude] public int leaderRecovery;
 
+    [JsonInclude] public bool bLeaderTypeStrength;
+    [JsonInclude] public bool typeBuffFlat;
+    [JsonInclude] public int typeBuffPerLevel = 100;
+    [JsonInclude] public int typeBuffCap = 500;
+    [JsonInclude] public int typeBuffFlatValue = 300;
+    [JsonInclude] public bool typeDebuffFlat;
+    [JsonInclude] public int typeDebuffPerLevel = 100;
+    [JsonInclude] public int typeDebuffCap = 500;
+    [JsonInclude] public int typeDebuffFlatValue = 300;
+
+    [JsonInclude] public bool bTerrainAgreement;
+    [JsonInclude] public TerrainAgreement[] terrainAgreements = TerrainAgreementPatch.Vanilla();
+
     [JsonInclude] public int maxCardLimitInDeck;
     [JsonInclude] public int defaultZoom = 200; // !!! ??? UNUSED ; probably not 200
     #endregion
@@ -137,6 +152,9 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bMakoHeavyStorm;
     [JsonInclude] public bool bStopPegasusFusion;
     [JsonInclude] public bool bDmkFixRevive;
+    [JsonInclude] public bool bFixChangeOfHeartTarget;
+    [JsonInclude] public bool bFixYugiBrainControl;
+    [JsonInclude] public bool bFixReviveSelection;
     [JsonInclude] public bool bDontReviveEquips;
     [JsonInclude] public bool bGiveJoeyReviveMission;
     [JsonInclude] public bool bYugiRaigeki;
@@ -200,6 +218,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         Instance = this;
         HeadFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 32);
         MainFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 28);
+        CustomResourcesFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 30);
         EditorWindow.OnIsoLoaded += OnIsoLoaded;
         MusicEditorWindow.OnSaveCustomMusic += onSaveMusicChanged;
     }
@@ -291,7 +310,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             }
             if (ImGui.BeginTabItem("Custom Resources"))
             {
-                ImGui.PushFont(MainFont);
+                ImGui.PushFont(CustomResourcesFont);
                 RenderCustomResources();
                 ImGui.PopFont();
                 ImGui.EndTabItem();
@@ -318,11 +337,14 @@ public class GameplayPatchesWindow : IImGuiWindow
     }
 
 
+    // The Custom Resources tab uses a larger real font size (not scaled, so no blur); widths follow the font size
+    const float CustomResourcesScale = 30f / 28f;
+
     void DrawDuelResourceEditor(string label, ref CustomDuelResource resource)
     {
         ImGui.Text(label);
 
-        ImGui.PushItemWidth(80); // Only needs to handle 5 figures ; leaves room for a third Panel
+        ImGui.PushItemWidth(80 * CustomResourcesScale); // Only needs to handle 5 figures ; leaves room for a third Panel
         if (bChangeLpCap)
         {
             ImGuiExt.InputUShort("LP", ref resource.LP, 0, lpCap);
@@ -367,9 +389,22 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         ImGui.BeginChild("Duel Selection", new Vector2(duelListWidth, height));
         ImGui.Checkbox("Use Custom Resources", ref bCustomResources);
-        ImGui.PushItemWidth(Math.Max(ImGui.CalcTextSize("Manawyddan Fab Llyr (Skull Knight)").X, duelListWidth * 0.80f));
-        ImGui.ListBox("##Duels", ref currentDuelIndex, CrEnemyNameArray, CrEnemyNameArray.Length, CrEnemyNameArray.Length);
-        ImGui.PopItemWidth();
+        float listWidth = Math.Max(ImGui.CalcTextSize("Manawyddan Fab Llyr (Skull Knight)").X, duelListWidth * 0.80f);
+        if (ImGui.BeginListBox("##Duels", new Vector2(listWidth, ImGui.GetContentRegionAvail().Y)))
+        {
+            for (int i = 0; i < CrEnemyNameArray.Length; i++)
+            {
+                if (ImGui.Selectable($"{CrEnemyNameArray[i]}##duel{i}", currentDuelIndex == i))
+                {
+                    currentDuelIndex = i;
+                }
+                if (ImGui.IsItemHovered())
+                {
+                    GlobalImgui.RenderTooltipOpponentImage((EEnemyImages)(i + 1));
+                }
+            }
+            ImGui.EndListBox();
+        }
 
         ImGui.EndChild();
 
@@ -377,26 +412,46 @@ public class GameplayPatchesWindow : IImGuiWindow
 
         ImGui.BeginChild("Resource Panel", new Vector2(resourcePanelWidth, height));
 
-        string redName = "Player";
-        string whiteName = "Player";
-        if (currentDuelIndex < 10 || currentDuelIndex == 19)
-        {
-            whiteName = CrEnemyNameArray[currentDuelIndex];
-        }
-        else
-        {
-            redName = CrEnemyNameArray[currentDuelIndex];
-        }
+        bool enemyIsWhite = currentDuelIndex < 10 || currentDuelIndex == 19;
+        IntPtr enemyFace = GlobalImages.Instance.Enemies[(EEnemyImages)(currentDuelIndex + 1)];
+        string enemyName = CrEnemyNameArray[currentDuelIndex];
 
-        ImGui.Dummy(new Vector2(0, 2)); // Tiny padding
+        string redName = enemyIsWhite ? "Player" : enemyName;
+        string whiteName = enemyIsWhite ? enemyName : "Player";
+        IntPtr redFace = enemyIsWhite ? GlobalImages.Instance.RedRoseLeader : enemyFace;
+        IntPtr whiteFace = enemyIsWhite ? enemyFace : GlobalImages.Instance.WhiteRoseLeader;
+
+        ImGui.Dummy(new Vector2(0, 6)); // Tiny padding
         ImGui.PushID($"red Resource {currentDuelIndex}");
-        DrawDuelResourceEditor($"Resources for {redName}", ref redDuelResource[currentDuelIndex]);
-        ImGui.Dummy(new Vector2(0, height / 16));
+        DrawDuelResourceSide(GlobalImages.Instance.Terrain[ETerrainImages.RedRose], redFace, redName,
+            ref redDuelResource[currentDuelIndex]);
         ImGui.PopID();
+        ImGui.Dummy(new Vector2(0, height / 32));
         ImGui.PushID($"White Resource {currentDuelIndex}");
-        DrawDuelResourceEditor($"Resources for {whiteName}", ref whiteDuelResource[currentDuelIndex]);
+        DrawDuelResourceSide(GlobalImages.Instance.Terrain[ETerrainImages.WhiteRose], whiteFace, whiteName,
+            ref whiteDuelResource[currentDuelIndex]);
         ImGui.PopID();
         ImGui.EndChild();
+    }
+
+    // Rose emblem on the left, duelist portrait above that side's resource inputs
+    void DrawDuelResourceSide(IntPtr roseImage, IntPtr duelistImage, string name, ref CustomDuelResource resource)
+    {
+        Vector2 roseSize = new Vector2(96, 96) * CustomResourcesScale;
+        Vector2 faceSize = new Vector2(96, 96) * CustomResourcesScale;
+
+        // Push the rose down so its top lines up with the LP box (below the portrait and the label)
+        float spacingY = ImGui.GetStyle().ItemSpacing.Y;
+        float lpOffset = faceSize.Y + spacingY + ImGui.GetTextLineHeight() + spacingY;
+        ImGui.BeginGroup();
+        ImGui.Dummy(new Vector2(roseSize.X, lpOffset - spacingY));
+        ImGui.Image(roseImage, roseSize);
+        ImGui.EndGroup();
+        ImGui.SameLine();
+        ImGui.BeginGroup();
+        ImGui.Image(duelistImage, faceSize);
+        DrawDuelResourceEditor($"Resources for {name}", ref resource);
+        ImGui.EndGroup();
     }
 
     void RenderExpEditor()
@@ -405,20 +460,22 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         //Guaranteeing minimum space for the Rank Table and buttons
         //Console.WriteLine("Available : " + ImGui.GetContentRegionAvail().X);
-        float ExpMinSpace = 200 ;
+        // Two button columns (preset values | mod values) side by side
+        Vector2 fullTextSize = ImGui.CalcTextSize("Recommended Hardcore");
+        float buttonWidth = fullTextSize.X + 12;
+        float ExpMinSpace = buttonWidth * 2 + ImGui.GetStyle().ItemSpacing.X + ImGui.GetStyle().WindowPadding.X * 2 + 8;
         ImGui.BeginChild("Rank Thresholds", new Vector2(Math.Max(ImGui.GetContentRegionAvail().X / 4, ExpMinSpace), ImGui.GetContentRegionAvail().Y));
         
         ImGui.PushFont(HeadFont);
         ImGui.Text("Rank Thresholds");
         ImGui.PopFont();
         
-        float availableSpace = ImGui.GetContentRegionAvail().X;
-        Vector2 fullTextSize = ImGui.CalcTextSize("Recommended Hardcore");
-        Vector2 expButtonSize = new Vector2( Math.Max(availableSpace * 0.7f, fullTextSize.X + 12), fullTextSize.Y + 8);
+        Vector2 expButtonSize = new Vector2(buttonWidth, fullTextSize.Y + 8);
         
         ImGui.Dummy(ExpPad);
         ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0.0f, 0.5f)); // Align Text to Left
         
+        ImGui.BeginGroup();
         ImGui.PushStyleColor(ImGuiCol.Button, DefaultColor);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, DefaultHover);
         if (ImGui.Button("Use Default values", expButtonSize))
@@ -440,12 +497,16 @@ public class GameplayPatchesWindow : IImGuiWindow
             rankExp = fixedHazelExp;
         }
         ImGui.PopStyleColor(2);
+        ImGui.EndGroup();
         
         // How about a button for Redux, SPEX or any specific mod's values
-        ImGui.Dummy(ExpPad);
-        
+        // Placed to the right of the preset buttons
+        ImGui.SameLine();
+        ImGui.BeginGroup();
         ImGui.PushStyleColor(ImGuiCol.Button, ModColor);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ModHover);
+        
+        
         if (ImGui.Button("Use Redux values", expButtonSize))
         {
             rankExp = reduxExp;
@@ -461,6 +522,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             rankExp = geminiExp;
         }
         ImGui.PopStyleColor(2);
+        ImGui.EndGroup();
         
         ImGui.PopStyleVar();
         ImGui.Dummy(ExpPad);
@@ -519,7 +581,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Requires Fast Intro");
         }
-        if (ImGui.ColorEdit4("Table Background", ref tableBgColour, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs))
+        if (GlobalImgui.BackgroundColourEdit("Table Background", ref tableBgColour))
         {
             UserSettings.CustomSlotTableBgColour = tableBgColour;
         }
@@ -740,9 +802,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.BeginTooltip();
             ImGui.Text(
-                "Slots usually wait a random number of frames after pressing the button to stop\n" +
-                "This removes the random number of frames to wait");
-            ImGui.TextColored(new GuiColour(Color.Red).value, "Warning : This may in rare scenarios cause a card in the slots to become unobtainable");
+                "Slots normally add a random 0-2 card delay after you press stop\n" +
+                "This makes the delay always 1 card, so where a reel stops depends only on when you press\n" +
+                "Every card in the reel can still land");
             ImGui.EndTooltip();
         }
         
@@ -792,7 +854,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Allows fusions between any 2 card types as long as they are not power-ups");
         }
-        
+
+        ImGui.Checkbox("[Duel] Remove Exp loss", ref bRemoveExpLoss);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Cards no longer lose any EXP ever");
+        }
+
         ImGui.Checkbox("[Duel] Change Terrain buff amount", ref bTerrainBuff);
         if (ImGui.IsItemHovered())
         {
@@ -838,7 +906,18 @@ public class GameplayPatchesWindow : IImGuiWindow
                 "Checks both controllers, so either local player can trigger it during multiplayer.");
             ImGui.EndTooltip();
         }
-        
+
+        ImGui.Checkbox("[Duel] Customise Terrain strengths / weaknesses", ref bTerrainAgreement);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Choose which monster kinds are strong (powered up) or weak (powered down) on each Terrain.\n" +
+                             "Toon Terrain stays vanilla: Toon cards strong, all other monsters weak.");
+        }
+        if (bTerrainAgreement)
+        {
+            DrawTerrainAgreementTable();
+        }
+
         // Insert any other Duel mechanic patch
         
         // Handles separation so Render() keeps clean
@@ -855,13 +934,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         // General AI patches which affect both Campaign and Custom
         // Base AI mechanics
         
-        ImGui.Checkbox("[General / Fast] Remove AI double tap", ref bAiDoubleTap);
+        ImGui.Checkbox("[AI / Fast] Remove AI double tap", ref bAiDoubleTap);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("AI no longer wastes time selecting cards it does not intend to Move");
         }
         
-        ImGui.Checkbox("[General] Correctly calculate Max Attack", ref bFixGetMaxApList);
+        ImGui.Checkbox("[AI] Correctly calculate Max Attack", ref bFixGetMaxApList);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Several bug fixes that caused garbage data to be calculated");
@@ -869,13 +948,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // Card interaction
         
-        ImGui.Checkbox("[General / Fast] Stop AI from reviving Equips", ref bDontReviveEquips);
+        ImGui.Checkbox("[AI / Fast] Stop AI from reviving Equips", ref bDontReviveEquips);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Because the AI does not use equips on the board properly");
         }
         
-        ImGui.Checkbox("[General] Fix Dark Hole Usage", ref bFixDarkHole);
+        ImGui.Checkbox("[AI] Fix Dark Hole Usage", ref bFixDarkHole);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes bug that defaults its usage to true");
@@ -883,16 +962,34 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // DMK fixes
         
-        ImGui.Checkbox("[General] DMK Revive Graveyard fix", ref bDmkFixRevive);
+        ImGui.Checkbox("[AI] DMK Revive Graveyard fix", ref bDmkFixRevive);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes an issue where DMK could only Revive from one Graveyard");
+        }
+
+        ImGui.Checkbox("[AI] Fix AI Change of Heart target", ref bFixChangeOfHeartTarget);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes Red side AI (Pegasus, Yugi, DMK) always taking the last enemy unit with Change of Heart instead of the one it chose");
+        }
+
+        ImGui.Checkbox("[AI] Fix Yugi Brain Control", ref bFixYugiBrainControl);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes Yugi never activating a set Brain Control");
+        }
+
+        ImGui.Checkbox("[AI] Fix AI Revive selection in large Graveyards", ref bFixReviveSelection);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes AI reviving the wrong card when its target is 16th or later in the Graveyard list (all AIs)");
         }
         
         // Custom Campaign patches for specific AI
         // AI fixes for Yorkists
         
-        ImGui.Checkbox("[Campaign] Stop Pegasus from fusing", ref bStopPegasusFusion);
+        ImGui.Checkbox("[AI] Stop Pegasus from fusing", ref bStopPegasusFusion);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Pegasus often fuses away strong Effect or TOON monsters");
@@ -900,27 +997,27 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // AI fixes for Lancastrians, in order
         
-        ImGui.Checkbox("[Campaign] Make Tea use Insect Imitation", ref bTeaInsectImitation);
+        ImGui.Checkbox("[AI] Make Tea use Insect Imitation", ref bTeaInsectImitation);
         
-        ImGui.Checkbox("[Campaign] Improved Mai Feather Duster Usage", ref bMaiFeatherDuster);
+        ImGui.Checkbox("[AI] Improved Mai Feather Duster Usage", ref bMaiFeatherDuster);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Will use HFD if it can destroy an opponent Spell and only destroys 2 or less of her cards");
         }
         
-        ImGui.Checkbox("[Campaign] Heavy Storm Mako rework", ref bMakoHeavyStorm);
+        ImGui.Checkbox("[AI] Heavy Storm Mako rework", ref bMakoHeavyStorm);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Will use Heavy Storm when the player has more Spells than Mako");
         }
         
-        ImGui.Checkbox("[Campaign / Fast] Give Joey Revive Mission for Copycat", ref bGiveJoeyReviveMission);
+        ImGui.Checkbox("[AI / Fast] Give Joey Revive Mission for Copycat", ref bGiveJoeyReviveMission);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes a bug that stopped Joey from interacting with Copycat");
         }
         
-        ImGui.Checkbox("[Campaign] Fix Yugi Raigeki use", ref bYugiRaigeki);
+        ImGui.Checkbox("[AI] Fix Yugi Raigeki use", ref bYugiRaigeki);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes a bug where Yugi swaps the comparison of cards when checking for Raigeki");
@@ -939,7 +1036,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         ImGui.Separator();
         ImGui.PopFont();
         
-        ImGui.Checkbox("[Deck] Customize Card Limitation", ref bMaxCardLimitInDeck);
+        ImGui.Checkbox("[Deck] Customise Card Limitation", ref bMaxCardLimitInDeck);
         if (ImGui.IsItemHovered())
         {
             ImGui.BeginTooltip();
@@ -977,15 +1074,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // Leader mechanics
         
-        ImGui.Checkbox("[Leader] Remove Exp loss", ref bRemoveExpLoss);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Cards no longer lose any EXP ever");
-        }
-        
         // Leader Skill customization
         
-        ImGui.Checkbox("[Leader] Customize 'LP Recovery' Leader Ability", ref bDeckLeaderRecovery);
+        ImGui.Checkbox("[Leader] Customise 'LP Recovery' Leader Ability", ref bDeckLeaderRecovery);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Change the amount of LP recovered at the end of the turn");
@@ -995,14 +1086,26 @@ public class GameplayPatchesWindow : IImGuiWindow
             leaderRecovery = Math.Clamp(leaderRecovery, 50, 9999);
             ImGui.InputInt("##leaderRecovery", ref leaderRecovery, 50);
         }
-        
+
         ImGui.Checkbox("[Leader / Fast] Toon Leaders change Terrain to TOON", ref bToonLeaderLandChange);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("If a Deck Leader with the Terrain Change Leader Ability is \n" +
                              "Strong on TOON, its Ability will create TOON Terrain instead");
         }
-        
+
+        ImGui.Checkbox("[Leader] Customise type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Change how much 'Increased strength for same type friendlies' adds and\n" +
+                "'Weaken specific enemy type' subtracts. Vanilla: leader level x 100, capped at 500.");
+        }
+        if (bLeaderTypeStrength)
+        {
+            DrawLeaderTypeFormula("Same type friendlies (bonus)", "typeBuff", ref typeBuffFlat, ref typeBuffPerLevel, ref typeBuffCap, ref typeBuffFlatValue);
+            DrawLeaderTypeFormula("Weaken enemy type (penalty)", "typeDebuff", ref typeDebuffFlat, ref typeDebuffPerLevel, ref typeDebuffCap, ref typeDebuffFlatValue);
+        }
+
         // Insert any other Leader Skill patch
         
         // Handles separation so Render() keeps clean
@@ -1102,6 +1205,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         bMakoHeavyStorm = new AiFixMakoHeavyStorm().IsApplied();
         bStopPegasusFusion = new AiPegasusNoFusions().IsApplied();
         bDmkFixRevive = new AiDMKFixRevive().IsApplied();
+        bFixChangeOfHeartTarget = new AiRevoltFix().IsApplied();
+        bFixYugiBrainControl = new AiFixYugiBrainControl().IsApplied();
+        bFixReviveSelection = new AiFixReviveSelection().IsApplied();
         bDontReviveEquips = new AiVanillaNoReviveEquips().IsApplied();
         bGiveJoeyReviveMission = new AiGiveJoeyReviveMission().IsApplied();
         bYugiRaigeki = new AiFixYugiRaigeki().IsApplied();
@@ -1109,8 +1215,207 @@ public class GameplayPatchesWindow : IImGuiWindow
     }
 
 
+    void DrawTerrainAgreementTable()
+    {
+        if (ImGui.Button("Reset to vanilla##terrainAgreement"))
+        {
+            terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        ImGuiTableFlags flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##terrainAgreementTable", 3, flags))
+        {
+            return;
+        }
+        ImGui.TableSetupColumn("Terrain", ImGuiTableColumnFlags.WidthFixed, 110);
+        ImGui.TableSetupColumn("Strong on", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Weak on", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableHeadersRow();
+
+        for (int t = 0; t < TerrainAgreementPatch.TerrainCount; t++)
+        {
+            // Toon terrain is locked to vanilla by the patch, so it is not shown.
+            if (t == (int)Terrain.Toon && !TerrainAgreementPatch.AllowToonTerrainEdits)
+            {
+                continue;
+            }
+
+            ImGui.TableNextRow();
+            ImGui.TableSetColumnIndex(0);
+            ImGui.Text(((Terrain)t).ToString());
+
+            ImGui.TableSetColumnIndex(1);
+            if (t == (int)Terrain.Toon)
+            {
+                ImGui.TextDisabled("Toon cards (always)");
+                ImGui.SameLine();
+            }
+            DrawTerrainKindList(t, AgreementState.PoweredUp);
+
+            ImGui.TableSetColumnIndex(2);
+            DrawTerrainKindList(t, AgreementState.PoweredDown);
+        }
+        ImGui.EndTable();
+    }
+
+    /// One cell of the terrain table: the kinds in this state as removable chips, then a "+" to add one.
+    void DrawTerrainKindList(int terrain, AgreementState state)
+    {
+        Vector4 chipColour = state == AgreementState.PoweredUp ? new Vector4(0.15f, 0.55f, 0.2f, 1f) : new Vector4(0.6f, 0.15f, 0.15f, 1f);
+        string listId = $"{(state == AgreementState.PoweredUp ? "strong" : "weak")}{terrain}";
+        bool first = true;
+
+        ImGui.PushStyleColor(ImGuiCol.Button, chipColour);
+        foreach (CardKind.CardKindEnum kind in terrainAgreements[terrain].KindsIn(state))
+        {
+            string label = $"{CardKind.Kinds[(byte)kind]}  x";
+            PlaceNextChip(label, first);
+            first = false;
+            if (ImGui.SmallButton($"{label}##{listId}_{(int)kind}"))
+            {
+                terrainAgreements[terrain].SetState(kind, AgreementState.NoChange);
+            }
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Click to remove");
+            }
+        }
+        ImGui.PopStyleColor();
+
+        PlaceNextChip("+", first);
+        if (ImGui.SmallButton($"+##add_{listId}"))
+        {
+            ImGui.OpenPopup($"addPopup_{listId}");
+        }
+        if (ImGui.BeginPopup($"addPopup_{listId}"))
+        {
+            AgreementState otherState = state == AgreementState.PoweredUp ? AgreementState.PoweredDown : AgreementState.PoweredUp;
+            string otherListName = otherState == AgreementState.PoweredUp ? "strong" : "weak";
+            for (int k = 0; k < TerrainAgreementPatch.KindCount; k++)
+            {
+                CardKind.CardKindEnum kind = (CardKind.CardKindEnum)k;
+                AgreementState current = terrainAgreements[terrain].GetState(kind);
+                if (current == state)
+                {
+                    continue;
+                }
+                // Picking a kind from the other list moves it here.
+                string name = current == otherState ? $"{CardKind.Kinds[(byte)k]} (move from {otherListName})" : CardKind.Kinds[(byte)k];
+                if (ImGui.Selectable(name))
+                {
+                    terrainAgreements[terrain].SetState(kind, state);
+                }
+            }
+            ImGui.EndPopup();
+        }
+    }
+
+    /// Keeps chips on the current line while they fit, otherwise wraps to the next line.
+    static void PlaceNextChip(string label, bool first)
+    {
+        if (first)
+        {
+            return;
+        }
+        float chipWidth = ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2;
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < chipWidth)
+        {
+            ImGui.NewLine();
+        }
+    }
+
+    static void DrawLeaderTypeFormula(string label, string id, ref bool flat, ref int perLevel, ref int cap, ref int flatValue)
+    {
+        int max = LeaderTypeStrengthPatch.MaxValue;
+        ImGui.Indent();
+        ImGui.Text(label);
+        ImGui.Checkbox($"Flat value##{id}Flat", ref flat);
+        if (flat)
+        {
+            ImGui.InputInt($"Amount##{id}FlatValue", ref flatValue, 50);
+            flatValue = Math.Clamp(flatValue, 0, max);
+        }
+        else
+        {
+            ImGui.InputInt($"Per leader level##{id}PerLevel", ref perLevel, 10);
+            perLevel = Math.Clamp(perLevel, 0, max);
+            ImGui.InputInt($"Cap##{id}Cap", ref cap, 50);
+            cap = Math.Clamp(cap, 0, max);
+        }
+        ImGui.Unindent();
+    }
+
+    static LeaderTypeStrengthPatch.Formula ToLeaderTypeFormula(bool flat, int perLevel, int cap, int flatValue)
+    {
+        return flat
+            ? new LeaderTypeStrengthPatch.Formula { PerLevel = 0, Flat = flatValue, Cap = flatValue }
+            : new LeaderTypeStrengthPatch.Formula { PerLevel = perLevel, Flat = 0, Cap = cap };
+    }
+
+    static void FromLeaderTypeFormula(LeaderTypeStrengthPatch.Formula f, out bool flat, ref int perLevel, ref int cap, ref int flatValue)
+    {
+        flat = f.PerLevel == 0;
+        if (flat)
+        {
+            flatValue = f.Flat;
+        }
+        else
+        {
+            perLevel = f.PerLevel;
+            cap = f.Cap;
+        }
+    }
+
+    /// Reads one formula block back from an ISO that has LeaderTypeStrengthPatch applied.
+    /// Each value is the 16-bit immediate (low half) of an instruction word in the block.
+    LeaderTypeStrengthPatch.Formula ReadLeaderTypeFormulaFromIso(int formulaWord)
+    {
+        int blockLocation = LeaderTypeStrengthPatch.patchLocation + formulaWord * 4;
+        return new LeaderTypeStrengthPatch.Formula {
+            PerLevel = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.PerLevelOffset * 4, 2), 0),
+            Flat = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.FlatOffset * 4, 2), 0),
+            Cap = BitConverter.ToInt16(dataAccess.ReadBytes(blockLocation + LeaderTypeStrengthPatch.CapOffset * 4, 2), 0),
+        };
+    }
+
+    /// Reads the terrain agreement table back from an ISO that has TerrainAgreementPatch applied.
+    TerrainAgreement[] ReadTerrainAgreementsFromIso()
+    {
+        byte[] table = dataAccess.ReadBytes(TerrainAgreementPatch.tableLocation, TerrainAgreementPatch.TableByteLength);
+        TerrainAgreement[] agreements = new TerrainAgreement[TerrainAgreementPatch.TerrainCount];
+        for (int terrain = 0; terrain < TerrainAgreementPatch.TerrainCount; terrain++)
+        {
+            // Each entry is 8 bytes: powered-up mask, then powered-down mask (PS2 is little-endian).
+            int entryOffset = terrain * 8;
+            // The toon-cards bit is managed by the patch, not shown in the editor.
+            uint poweredUp = BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(entryOffset)) & ~TerrainAgreementPatch.ToonCardsBit;
+            uint poweredDown = BinaryPrimitives.ReadUInt32LittleEndian(table.AsSpan(entryOffset + 4));
+            agreements[terrain] = new TerrainAgreement(poweredUp, poweredDown);
+        }
+        return agreements;
+    }
+
     void ReadValuesFromIso()
     {
+        bTerrainAgreement = new TerrainAgreementPatch().IsApplied();
+        if (bTerrainAgreement)
+        {
+            terrainAgreements = ReadTerrainAgreementsFromIso();
+        }
+        else
+        {
+            terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        bLeaderTypeStrength = new LeaderTypeStrengthPatch().IsApplied();
+        if (bLeaderTypeStrength)
+        {
+            LeaderTypeStrengthPatch.Formula buff = ReadLeaderTypeFormulaFromIso(LeaderTypeStrengthPatch.BuffFormulaWord);
+            LeaderTypeStrengthPatch.Formula debuff = ReadLeaderTypeFormulaFromIso(LeaderTypeStrengthPatch.DebuffFormulaWord);
+            FromLeaderTypeFormula(buff, out typeBuffFlat, ref typeBuffPerLevel, ref typeBuffCap, ref typeBuffFlatValue);
+            FromLeaderTypeFormula(debuff, out typeDebuffFlat, ref typeDebuffPerLevel, ref typeDebuffCap, ref typeDebuffFlatValue);
+        }
 
         bDeckLeaderRecovery = new ChangeLpRecovery().IsApplied();
         if (bDeckLeaderRecovery)
@@ -1303,6 +1608,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AiFixGetMaxApAndCtlList().ApplyOrRemove(bFixGetMaxApList);
         new AiFixMakoHeavyStorm().ApplyOrRemove(bMakoHeavyStorm);
         new AiDMKFixRevive().ApplyOrRemove(bDmkFixRevive);
+        new AiRevoltFix().ApplyOrRemove(bFixChangeOfHeartTarget);
+        new AiFixYugiBrainControl().ApplyOrRemove(bFixYugiBrainControl);
+        new AiFixReviveSelection().ApplyOrRemove(bFixReviveSelection);
         new AiPegasusNoFusions().ApplyOrRemove(bStopPegasusFusion);
         new AiVanillaNoReviveEquips().ApplyOrRemove(bDontReviveEquips);
         new AiGiveJoeyReviveMission().ApplyOrRemove(bGiveJoeyReviveMission);
@@ -1502,7 +1810,11 @@ public class GameplayPatchesWindow : IImGuiWindow
                 new byte[16] { 0x0c, 0xfe, 0xb5, 0x26, 0x01, 0x00, 0x03, 0x24, 0x04, 0x00, 0x43, 0x50, 0xf4, 0x01, 0xb5, 0x26 });
         }
         new ChangeLpRecovery().ApplyOrRemove(bDeckLeaderRecovery, leaderRecovery);
+        new LeaderTypeStrengthPatch().ApplyOrRemove(bLeaderTypeStrength,
+            ToLeaderTypeFormula(typeBuffFlat, typeBuffPerLevel, typeBuffCap, typeBuffFlatValue),
+            ToLeaderTypeFormula(typeDebuffFlat, typeDebuffPerLevel, typeDebuffCap, typeDebuffFlatValue));
 
+        new TerrainAgreementPatch().ApplyOrRemove(bTerrainAgreement, terrainAgreements);
         new CardDeckLimitPatch().ApplyOrRemove(bMaxCardLimitInDeck, maxCardLimitInDeck);
         //new DefaultZoomPatch().ApplyOrRemove(bChangeDefaultZoom, defaultZoom);
     }
@@ -1987,7 +2299,19 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("reincarnationCount", out e)) reincarnationCount = e.GetInt32();
         if (root.TryGetProperty("terrainBuffAmount", out e)) terrainBuffAmount = e.GetInt32();
         if (root.TryGetProperty("leaderRecovery", out e)) leaderRecovery = e.GetInt32();
+        if (root.TryGetProperty("bLeaderTypeStrength", out e)) bLeaderTypeStrength = e.GetBoolean();
+        if (root.TryGetProperty("typeBuffFlat", out e)) typeBuffFlat = e.GetBoolean();
+        if (root.TryGetProperty("typeBuffPerLevel", out e)) typeBuffPerLevel = e.GetInt32();
+        if (root.TryGetProperty("typeBuffCap", out e)) typeBuffCap = e.GetInt32();
+        if (root.TryGetProperty("typeBuffFlatValue", out e)) typeBuffFlatValue = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffFlat", out e)) typeDebuffFlat = e.GetBoolean();
+        if (root.TryGetProperty("typeDebuffPerLevel", out e)) typeDebuffPerLevel = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffCap", out e)) typeDebuffCap = e.GetInt32();
+        if (root.TryGetProperty("typeDebuffFlatValue", out e)) typeDebuffFlatValue = e.GetInt32();
         if (root.TryGetProperty("maxCardLimitInDeck", out e)) maxCardLimitInDeck = e.GetInt32();
+        if (root.TryGetProperty("bTerrainAgreement", out e)) bTerrainAgreement = e.GetBoolean();
+        if (root.TryGetProperty("terrainAgreements", out e) && e.GetArrayLength() == TerrainAgreementPatch.TerrainCount)
+            terrainAgreements = e.Deserialize<TerrainAgreement[]>();
 
         // -------- CustomSlots --------
         if (root.TryGetProperty("bSaveCustomSlotRewards", out e)) bSaveCustomSlotRewards = e.GetBoolean();
@@ -1999,6 +2323,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bMakoHeavyStorm", out e)) bMakoHeavyStorm = e.GetBoolean();
         if (root.TryGetProperty("bStopPegasusFusion", out e)) bStopPegasusFusion = e.GetBoolean();
         if (root.TryGetProperty("bDmkFixRevive", out e)) bDmkFixRevive = e.GetBoolean();
+        if (root.TryGetProperty("bFixChangeOfHeartTarget", out e)) bFixChangeOfHeartTarget = e.GetBoolean();
+        if (root.TryGetProperty("bFixYugiBrainControl", out e)) bFixYugiBrainControl = e.GetBoolean();
+        if (root.TryGetProperty("bFixReviveSelection", out e)) bFixReviveSelection = e.GetBoolean();
         if (root.TryGetProperty("bDontReviveEquips", out e)) bDontReviveEquips = e.GetBoolean();
         if (root.TryGetProperty("bGiveJoeyReviveMission", out e)) bGiveJoeyReviveMission = e.GetBoolean();
         if (root.TryGetProperty("bYugiRaigeki", out e)) bYugiRaigeki = e.GetBoolean();

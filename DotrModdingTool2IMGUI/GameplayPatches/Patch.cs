@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using DotrModdingTool2IMGUI;
 
 namespace GameplayPatches {
@@ -10,6 +11,17 @@ namespace GameplayPatches {
       }
     }
 
+
+    /// Turns MIPS instruction words into the bytes written to the ISO. PS2 code is little-endian.
+    protected static byte[] ToBytes(uint[] words)
+    {
+      byte[] bytes = new byte[words.Length * 4];
+      for (int i = 0; i < words.Length; i++)
+      {
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(i * 4), words[i]);
+      }
+      return bytes;
+    }
 
     public void ApplyOrRemove(bool apply)
     {

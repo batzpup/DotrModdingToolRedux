@@ -59,6 +59,7 @@ public class RandomiserWindow : IImGuiWindow
     [JsonInclude] bool bDuelResources;
     [JsonInclude] bool bSameValuesPerSide;
 
+    [JsonInclude] bool regenerateCardText;
     [JsonInclude] int strongOnToonChance = 20;
     [JsonInclude] int maxCrushTiles = 16;
     [JsonInclude] int maxLabTiles = 16;
@@ -277,6 +278,13 @@ public class RandomiserWindow : IImGuiWindow
             ChangeDuelResources();
             SetRecommendedExpValues();
             RandomiseTerrainStatValues();
+            if (regenerateCardText)
+            {
+                for (int i = 0; i < CardConstant.List.Count; i++)
+                {
+                    StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + i] = EffectTextGenerator.Generate(i);
+                }
+            }
             foreach (var card in bannedCards)
             {
                 changeLog.BannedCards.Add(Card.GetNameByIndex(card).Current);
@@ -858,6 +866,9 @@ SD:   5000");
         {
             ImGui.SliderInt("% Chance (Strong on TOON)", ref strongOnToonChance, 0, 100);
         }
+
+        ImGui.Checkbox("Regenerate Card Text", ref regenerateCardText);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("After randomising, auto generates the text of every card from its new data.\nOverwrites all card text, including cards marked Exclude from Generate All.");
 
         ImGui.Checkbox("Randomise enemy background music tracks", ref randomiseMusic);
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Not recommended because it forces Fast Intro mod to work");

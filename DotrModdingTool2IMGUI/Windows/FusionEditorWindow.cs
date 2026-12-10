@@ -142,7 +142,7 @@ class FusionEditorWindow : IImGuiWindow
         
         ImGui.PushFont(MainFont);
         ImGuiListClipperPtr clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper_ImGuiListClipper());
-        if (ImGui.ColorEdit4("Table Background", ref tableBgColour, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs))
+        if (GlobalImgui.BackgroundColourEdit("Table Background", ref tableBgColour))
         {
             UserSettings.FusionTableBgColour = tableBgColour;
         }
@@ -343,7 +343,7 @@ class FusionEditorWindow : IImGuiWindow
 
         ImGui.PushFont(MainFont);
         ImGuiListClipperPtr clipper = new ImGuiListClipperPtr(ImGuiNative.ImGuiListClipper_ImGuiListClipper());
-        if (ImGui.ColorEdit4("Table Background", ref tableBgColour, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs))
+        if (GlobalImgui.BackgroundColourEdit("Table Background", ref tableBgColour))
         {
             UserSettings.FusionTableBgColour = tableBgColour;
         }

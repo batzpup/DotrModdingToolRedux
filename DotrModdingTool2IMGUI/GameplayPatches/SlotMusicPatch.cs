@@ -7,7 +7,7 @@ public class SlotMusicPatch : Patch
 
     public override bool IsApplied()
     {
-        return !dataAccess.CheckIfPatchApplied(SlotTrackPtr, new byte[4] { 0x21, 0x00, 0x04, 0x24 });
+        return !dataAccess.CheckIfPatchApplied(SlotTrackPtr, new byte[4] { 0x15, 0x00, 0x04, 0x24 });
     }
 
     public void Apply(byte trackNumber)
@@ -17,6 +17,6 @@ public class SlotMusicPatch : Patch
 
     protected override void Remove()
     {
-        dataAccess.ApplyPatch(SlotTrackPtr, new byte[4] { 0x21, 0x00, 0x04, 0x24 });
+        dataAccess.ApplyPatch(SlotTrackPtr, new byte[4] { 0x15, 0x00, 0x04, 0x24 });
     }
 }

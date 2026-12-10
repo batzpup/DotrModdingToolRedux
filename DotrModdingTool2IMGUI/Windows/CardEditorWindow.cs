@@ -58,6 +58,8 @@ class CardEditorWindow : IImGuiWindow
 
     ImGuiModalPopup _modalPopup = new ImGuiModalPopup();
     bool allowEffectEditing = false;
+    (int CardIndex, string Text)? textBeforeGenerate;
+    Dictionary<int, string>? allTextBeforeGenerate;
     bool showEditEffectWarning = true;
 
     string currentMonsterEffectText = String.Empty;
@@ -259,6 +261,8 @@ class CardEditorWindow : IImGuiWindow
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, listBoxBg);
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, listBoxBg);
 
+        HandleCardListArrowKeys();
+
         // Guaranteeing minimum vertical size for the Card List Table. Base row height is 36.
         availArea = ImGui.GetContentRegionAvail();
         if (ImGui.BeginTable("##CardListTable", 2, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg, new Vector2(availArea.X, Math.Max(availArea.Y, 6 * 36 + 9)) ))
@@ -364,6 +368,36 @@ class CardEditorWindow : IImGuiWindow
         Vector2 middleWindowSize = ImGui.GetContentRegionAvail();
         Vector2 pos = new Vector2((middleWindowSize.X / 2f) - frameImageSize.X / 2f, (middleWindowSize.Y / 2f) - frameImageSize.Y / 2f);
         //pos.X = pos.X + middleWindowSize.X * 0.02f; // 2% ImGui offset quick-fix ; useful if Border is on.
+
+        // Generate All Card Text, centered at the top of the middle panel
+        const string generateAllLabel = "Generate All Card Text";
+        Vector2 generateAllSize = new Vector2(
+            Math.Max(frameImageSize.X * 0.8f, ImGui.CalcTextSize(generateAllLabel).X + ImGui.GetStyle().FramePadding.X * 4),
+            ImGui.GetTextLineHeight() * 2.5f);
+        ImGui.SetCursorPos(new Vector2((middleWindowSize.X - generateAllSize.X) / 2f, ImGui.GetStyle().WindowPadding.Y));
+        if (ImGui.Button(generateAllLabel, generateAllSize))
+        {
+            _modalPopup.Show(
+                "Are you sure?\nThis will edit the text of all cards to reflect their current effects.\nCards marked Exclude from Generate All are left as they are.",
+                "Generate All Card Text", GenerateAllCardText, ImGuiModalPopup.ShowType.YesNo);
+        }
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Auto generates the text of every card from its effect data.\nSkips cards marked Exclude from Generate All.");
+        }
+        if (allTextBeforeGenerate != null)
+        {
+            ImGui.SetCursorPosX((middleWindowSize.X - generateAllSize.X) / 2f);
+            if (ImGui.Button("Undo Generate All", new Vector2(generateAllSize.X, 0)))
+            {
+                foreach (var (index, previousText) in allTextBeforeGenerate)
+                {
+                    StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + index] = previousText;
+                }
+                allTextBeforeGenerate = null;
+            }
+        }
+
         ImGui.SetCursorPos(pos);
         ImGui.Image(cardFrame, frameImageSize);
 
@@ -843,11 +877,92 @@ class CardEditorWindow : IImGuiWindow
         ImGui.Text("Card Text: ");
         string text = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + currentCardIndex];
         ImGui.InputTextMultiline("##EffectText", ref text, 200, new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() * 15));
+        if (ImGui.Button("Auto Generate"))
+        {
+            textBeforeGenerate = (currentCardIndex, text);
+            text = EffectTextGenerator.Generate(currentCardIndex);
+        }
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Writes a draft description from this card's effect data.\nCards without an effect get ~.");
+        }
+        ImGui.SameLine();
+        bool keepText = AutoGenExcluder.IsExcluded(currentCardIndex);
+        if (ImGui.Checkbox("Exclude from Generate All", ref keepText))
+        {
+            AutoGenExcluder.SetExcluded(currentCardIndex, keepText);
+        }
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Generate All Card Text leaves this card's text as it is.\nThe randomiser's Regenerate Card Text option ignores this.");
+        }
+        if (textBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Undo Generate"))
+            {
+                text = previous.Text;
+                textBeforeGenerate = null;
+            }
+        }
         if (ImGui.Button("Reset"))
         {
             text = "~";
         }
         StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + currentCardIndex] = text;
+    }
+
+    // Up/Down select the previous/next card in the list. ImGui keyboard navigation is off
+    // tool-wide, so this is handled here. Ignored while typing in a text field.
+    void HandleCardListArrowKeys()
+    {
+        if (filteredList.Count == 0 || ImGui.GetIO().WantTextInput
+            || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+        {
+            return;
+        }
+
+        int step = ImGui.IsKeyPressed(ImGuiKey.DownArrow, true) ? 1
+            : ImGui.IsKeyPressed(ImGuiKey.UpArrow, true) ? -1
+            : 0;
+        if (step == 0)
+        {
+            return;
+        }
+
+        int current = filteredList.IndexOf(Card.GetNameByIndex(currentCardIndex));
+        int next = current < 0 ? 0 : Math.Clamp(current + step, 0, filteredList.Count - 1);
+        if (next == current)
+        {
+            return;
+        }
+
+        ModdedStringName nextName = filteredList[next];
+        selectedCards.Clear();
+        selectedCards.Add(nextName);
+        currentCardIndex = Array.IndexOf(Card.cardNameList, nextName);
+        scrollToIndex = next;
+    }
+
+    void GenerateAllCardText()
+    {
+        var previous = new Dictionary<int, string>();
+        for (int index = 0; index < CardConstant.List.Count; index++)
+        {
+            if (AutoGenExcluder.IsExcluded(index))
+            {
+                continue;
+            }
+            int stringIndex = StringEditor.CardEffectTextOffsetStart + index;
+            string generated = EffectTextGenerator.Generate(index);
+            if (StringEditor.StringTable[stringIndex] != generated)
+            {
+                previous[index] = StringEditor.StringTable[stringIndex];
+                StringEditor.StringTable[stringIndex] = generated;
+            }
+        }
+        allTextBeforeGenerate = previous.Count > 0 ? previous : null;
+        textBeforeGenerate = null;
     }
 
     void RenderEffects()
@@ -903,10 +1018,14 @@ class CardEditorWindow : IImGuiWindow
                                             $"{Effects.NonMonsterEffectsList[currentCardConst.EffectId].SearchModeTargetingName} : {(int)Effects.NonMonsterEffectsList[currentCardConst.EffectId].SearchModeTargeting}");
                                         break;
                                     case 3:
-                                        ImGui.Text(Effects.NonMonsterEffectsList[currentCardConst.EffectId].EffectDataUpper.ToString());
+                                    {
+                                        var (upper, lower) = EffectParameterInfo.Labels(Effects.NonMonsterEffectsList[currentCardConst.EffectId],
+                                            EffectParameterInfo.SlotForKind(currentCardConst.Kind));
+                                        EffectParameterLabel(upper);
                                         ImGui.Separator();
-                                        ImGui.Text(Effects.NonMonsterEffectsList[currentCardConst.EffectId].EffectDataLower.ToString());
+                                        EffectParameterLabel(lower);
                                         break;
+                                    }
                                 }
                             }
                         }
@@ -990,10 +1109,13 @@ class CardEditorWindow : IImGuiWindow
                                             ImGui.Text(currentEffects.Effects[i].SearchModeTargetingName);
                                             break;
                                         case 3:
-                                            ImGui.Text(currentEffects.Effects[i].EffectDataUpper.ToString());
+                                        {
+                                            var (upper, lower) = EffectParameterInfo.Labels(currentEffects.Effects[i], (EffectSlot)i);
+                                            EffectParameterLabel(upper);
                                             ImGui.Separator();
-                                            ImGui.Text(currentEffects.Effects[i].EffectDataLower.ToString());
+                                            EffectParameterLabel(lower);
                                             break;
+                                        }
                                     }
                                 }
                             }
@@ -1165,6 +1287,8 @@ class CardEditorWindow : IImGuiWindow
                                     }
                                     break;
                                 case 3:
+                                {
+                                    Effect editedEffect = Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex];
                                     ImGui.SetNextItemWidth(100);
                                     if (ImGui.InputInt($"##Monster Effect Data Upper ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataUpper[verticalHeaderIndex], 0))
@@ -1174,6 +1298,9 @@ class CardEditorWindow : IImGuiWindow
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectDataUpper =
                                             (ushort)currentMonsterEffectDataUpper[verticalHeaderIndex];
                                     }
+                                    var (upperLabel, lowerLabel) = EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex);
+                                    ImGui.SameLine();
+                                    EffectParameterLabel(upperLabel);
                                     ImGui.SetNextItemWidth(100);
                                     if (ImGui.InputInt($"##Monster Effect Data Lower ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataLower[verticalHeaderIndex],
@@ -1184,7 +1311,10 @@ class CardEditorWindow : IImGuiWindow
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectDataLower =
                                             (ushort)currentMonsterEffectDataLower[verticalHeaderIndex];
                                     }
+                                    ImGui.SameLine();
+                                    EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex).Lower);
                                     break;
+                                }
                             }
                         }
                         ImGui.EndTable();
@@ -1293,15 +1423,20 @@ class CardEditorWindow : IImGuiWindow
                                 }
                                 break;
                             case 3:
+                            {
+                                Effect editedEffect = Effects.NonMonsterEffectsList[magicEffectTableEditorIndex];
+                                EffectSlot slot = MagicEffectSlot(magicEffectTableEditorIndex);
                                 ImGui.SetNextItemWidth(100);
                                 if (ImGui.InputInt($"##Magic Effect Data Upper ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataUpper, 0))
                                 {
                                     currentMagicEffectDataUpper =
-                                        Math.Clamp(currentMonsterEffectDataUpper[i], 0, 65535);
-                                    Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[i].EffectDataUpper =
+                                        Math.Clamp(currentMagicEffectDataUpper, 0, 65535);
+                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectDataUpper =
                                         (ushort)currentMagicEffectDataUpper;
                                 }
+                                ImGui.SameLine();
+                                EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Upper);
                                 ImGui.SetNextItemWidth(100);
                                 if (ImGui.InputInt($"##Magic Effect Data Lower ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataLower,
@@ -1312,7 +1447,10 @@ class CardEditorWindow : IImGuiWindow
                                     Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectDataLower =
                                         (ushort)currentMagicEffectDataLower;
                                 }
+                                ImGui.SameLine();
+                                EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Lower);
                                 break;
+                            }
                         }
                     }
 
@@ -1329,6 +1467,32 @@ class CardEditorWindow : IImGuiWindow
             ImGui.EndTabBar();
         }
 
+    }
+
+    /// <summary>Extra Data label, orange when its meaning is unknown or the value is untested</summary>
+    static void EffectParameterLabel(string label)
+    {
+        if (EffectParameterInfo.IsUncertain(label))
+        {
+            ImGui.TextColored(new GuiColour(Color.Orange).value, label);
+        }
+        else
+        {
+            ImGui.Text(label);
+        }
+    }
+
+    /// <summary>The slot a magic table entry is read for, from the first non-monster card that uses it</summary>
+    static EffectSlot MagicEffectSlot(int effectIndex)
+    {
+        foreach (CardConstant card in CardConstant.List)
+        {
+            if (card.Kind / 32 != 0 && card.EffectId == effectIndex)
+            {
+                return EffectParameterInfo.SlotForKind(card.Kind);
+            }
+        }
+        return EffectSlot.Magic;
     }
 
     void RenderRitualEditor()

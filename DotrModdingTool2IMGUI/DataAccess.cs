@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics;
 using GameplayPatches;
 using System.Security.Cryptography;
@@ -403,6 +403,7 @@ public class DataAccess
     {
 
         currentIsoPath = filePath;
+        AutoGenExcluder.Load(filePath);
 
         lock (FileStreamLock)
         {
@@ -719,6 +720,16 @@ public class DataAccess
                 fileStream.Write(buffer, 0, buffer.Length);
             }
         }
+    }
+
+    public void LoadDestinyDrawModifiers()
+    {
+        new GameplayPatches.DestinyDrawModifierPatch().Read();
+    }
+
+    public void SaveDestinyDrawModifiers()
+    {
+        new GameplayPatches.DestinyDrawModifierPatch().ApplyOrRemove(!DestinyDrawData.ModifiersAreVanilla());
     }
 
     public void LoadRitualData()

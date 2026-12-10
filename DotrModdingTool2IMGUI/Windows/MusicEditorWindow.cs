@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using System.Numerics;
 using DiscUtils.Iso9660;
 using GameplayPatches;
@@ -34,14 +34,13 @@ public class MusicEditorWindow : IImGuiWindow
     int currentDuelistSelected;
     int currentTrackIndex;
     int currentSlotMusicIndex;
+    int currentDeckEditMusicIndex = DeckEditMusicPatch.DefaultTrack - 1; // 05DeckCreation
+    int playerTrackIndex;
+    bool scrollToTrack = true;
     public bool bSaveMusicChanges;
     ImFontPtr font;
     public static Action<bool> OnSaveCustomMusic;
 
-    // Size presets so Music boxes don't drag too far
-    // Actual box vectors depend on GetRegionAvail, so they should be called on the spot
-    int SmallBoxCount =  6; // Music Player
-    int LargeBoxCount = 12; // Duelist and Music Select
     // Warning Colors with Opacity
     Vector4 WarningColor = new Vector4(192f / 256f, 100f / 256f,  24f / 256f, 0.80f); //Hex #C06418
     Vector4 WarningHover = new Vector4(234f / 256f,  96f / 256f,  72f / 256f, 0.92f); //Hex #EA6048
@@ -76,50 +75,50 @@ public class MusicEditorWindow : IImGuiWindow
     };
 
     public static string[] musicTracks = new[] {
-        "01OpeningCutscene",
-        "02MainMenu",
-        "03CustomDuel",
-        "04MapMusic",
-        "05DeckCreation",
-        "06N/A",
-        "07TutorialDuel",
-        "08BattleMusicRed",
-        "09BattleMusicWhite",
-        "10Seto",
-        "11Yugi",
-        "12MFLWhite",
-        "13NormalBattle",
-        "14MeadowBattle",
-        "15MountainBattle",
-        "16SeaBattle",
-        "17ForestBattle",
-        "18WastelandBattle",
-        "19CrushBattle",
-        "20DarkBattle",
-        "21ToonBattle",
-        "22LabBattle",
-        "23Victory",
-        "24NewGame",
-        "25SimonSummoning",
-        "26SetosArrival",
-        "27TalkWithYugi",
-        "28YugiArrivesAtDover",
-        "29PegasusBetrayal",
-        "30DefeatRichardCutscene",
-        "31SetoSummoningRitual1",
-        "32SetoSummongRitual2",
-        "33SummonMFLS",
-        "34FindSetosBook",
-        "35MakoTheme",
-        "36SummonMFLC",
-        "37SetoHandsYouBadge",
-        "38EndGameYorkist",
-        "39N/A",
-        "40CustomDuel",
-        "41Trade",
-        "42Defeat",
-        "43Exodia",
-        "44MFLRed"
+        "01_Opening_Cutscene",
+        "02_Main_Menu",
+        "03_Custom_Duel",
+        "04_Map_Music",
+        "05_Deck_Creation",
+        "06_N/A",
+        "07_Tutorial_Duel",
+        "08_Battle_Music_Red",
+        "09_Battle_Music_White",
+        "10_Seto",
+        "11_Yugi",
+        "12_MFL_White",
+        "13_Normal_Battle",
+        "14_Meadow_Battle",
+        "15_Mountain_Battle",
+        "16_Sea_Battle",
+        "17_Forest_Battle",
+        "18_Wasteland_Battle",
+        "19_Crush_Battle",
+        "20_Dark_Battle",
+        "21_Toon_Battle",
+        "22_Lab_Battle",
+        "23_Victory",
+        "24_New_Game",
+        "25_Simon_Summoning",
+        "26_Setos_Arrival",
+        "27_Talk_With_Yugi",
+        "28_Yugi_Arrives_At_Dover",
+        "29_Pegasus_Betrayal",
+        "30_Defeat_Richard_Cutscene",
+        "31_Seto_Summoning_Ritual1",
+        "32_Seto_Summong_Ritual2",
+        "33_Summon_MFLS",
+        "34_Find_Setos_Book",
+        "35_Mako_Theme",
+        "36_Summon_MFLC",
+        "37_Seto_Hands_You_Badge",
+        "38_End_Game_Yorkist",
+        "39_N/A",
+        "40_Custom_Duel",
+        "41_Trade",
+        "42_Defeat",
+        "43_Exodia",
+        "44_MFL_Red"
     };
 
     #endregion
@@ -144,6 +143,7 @@ public class MusicEditorWindow : IImGuiWindow
     public void LoadMusicFromIso()
     {
         bSaveMusicChanges = new CustomMusicPatch().IsApplied();
+        LoadDefaultMusic(); // don't carry values over from a previously loaded ISO
 
         if (bSaveMusicChanges)
         {
@@ -156,7 +156,8 @@ public class MusicEditorWindow : IImGuiWindow
             }
         }
         currentTrackIndex = DuelistMusic[currentDuelistSelected] - 1;
-        currentSlotMusicIndex = dataAccess.ReadBytes(SlotMusicPatch.SlotTrackPtr, 1)[0] - 1;
+        currentSlotMusicIndex = Math.Clamp(dataAccess.ReadBytes(SlotMusicPatch.SlotTrackPtr, 1)[0] - 1, 0, musicTracks.Length - 1);
+        currentDeckEditMusicIndex = Math.Clamp(dataAccess.ReadBytes(DeckEditMusicPatch.DeckEditTrackPtr, 1)[0] - 1, 0, musicTracks.Length - 1);
         ReloadStrings();
     }
 
@@ -184,7 +185,7 @@ public class MusicEditorWindow : IImGuiWindow
     public void Render()
     {
         ImGui.PushFont(font);
-        
+
         if (!dataAccess.IsIsoLoaded)
         {
             ImGui.Text("Please load ISO file");
@@ -200,7 +201,6 @@ public class MusicEditorWindow : IImGuiWindow
             ImGui.PopStyleColor();
         }
 
-        Vector2 windowSize = ImGui.GetWindowSize();
         ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
         ImGui.TextWrapped(
             "Duelist music changes require (and will enable) Fast Intro, as they use spare bytes available from skipping the Tutorial. See Patches.");
@@ -213,164 +213,203 @@ public class MusicEditorWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Enables Fast Intro");
         }
-        
-        ImGui.PopFont();
 
-        // Child Panels may be able to use a different font
-        float remainingHeight = ImGui.GetContentRegionAvail().Y;
-        ImGui.PushFont(font);
-        
-        // Rescale Box Counts on Window Size
-        // Base remainingHeight at 720p : 504 ; one unit is 36. Master Clamp below 22 units to avoid UI desyncs.
-        //Console.WriteLine(remainingHeight);
-        SmallBoxCount =  6 + Math.Clamp((int)(remainingHeight - 504) / 36,  0,  6); // Music Player : 6-12
-        LargeBoxCount = 12 + Math.Clamp((int)(remainingHeight - 504) / 36,  0,  8); // Duelist and Music Select : 12-20
-        
-        if (ImGui.BeginChild("LeftThirdPanel", new Vector2(windowSize.X / 3f, remainingHeight),
-                ImGuiChildFlags.Border))
+        Vector2 avail = ImGui.GetContentRegionAvail();
+        float spacing = ImGui.GetStyle().ItemSpacing.X;
+        float leftWidth = avail.X * 2f / 3f;
+        float rightWidth = avail.X - leftWidth - spacing;
+
+        // Tabbed editors on the left; the music player on the right persists across tabs
+        if (ImGui.BeginChild("MusicTabsPanel", new Vector2(leftWidth, avail.Y), ImGuiChildFlags.None))
+        {
+            if (ImGui.BeginTabBar("MusicTabs"))
+            {
+                if (ImGui.BeginTabItem("Duelist Music"))
+                {
+                    RenderDuelistMusicTab();
+                    ImGui.EndTabItem();
+                }
+                if (ImGui.BeginTabItem("Misc Music"))
+                {
+                    RenderMiscMusicTab();
+                    ImGui.EndTabItem();
+                }
+                ImGui.EndTabBar();
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.SameLine();
+
+        if (ImGui.BeginChild("MusicPlayerPanel", new Vector2(rightWidth, avail.Y), ImGuiChildFlags.Border))
+        {
+            RenderMusicPlayer(avail.Y);
+        }
+        ImGui.EndChild();
+
+        ImGui.PopFont();
+    }
+
+    void RenderDuelistMusicTab()
+    {
+        Vector2 avail = ImGui.GetContentRegionAvail();
+        float spacing = ImGui.GetStyle().ItemSpacing.X;
+        float halfWidth = (avail.X - spacing) / 2f;
+
+        if (ImGui.BeginChild("DuelistSelectPanel", new Vector2(halfWidth, avail.Y), ImGuiChildFlags.Border))
         {
             ImGui.Text("Duelist Select");
-            
-            // Reworking ListBoxes. Check Middle Panel at MiddleThirdPanel for ListBox conversion data.
-            Vector2 LargeBoxSize = new Vector2(ImGui.GetContentRegionAvail().X, LargeBoxCount * 36);
-            if (ImGui.BeginListBox("##DuelistMusic", LargeBoxSize))
+            if (ImGui.BeginListBox("##DuelistMusic", new Vector2(-1, ImGui.GetContentRegionAvail().Y)))
             {
                 for (int i = 0; i < MusicTargets.Length; i++)
                 {
-                    bool isSelected = (currentDuelistSelected == i);
+                    bool isSelected = currentDuelistSelected == i;
                     if (ImGui.Selectable(MusicTargets[i].Current, isSelected))
                     {
                         currentDuelistSelected = i;
                         currentTrackIndex = DuelistMusic[currentDuelistSelected] - 1;
-                        // Not otherwise playing music ; keeping that for the Music Player tab
+                        scrollToTrack = true;
                     }
                     if (isSelected)
                     {
                         ImGui.SetItemDefaultFocus();
                     }
                 }
-                
                 ImGui.EndListBox();
             }
-            
-            ImGui.EndChild();
         }
-        
-        
+        ImGui.EndChild();
+
         ImGui.SameLine();
 
-
-        if (ImGui.BeginChild("MiddleThirdPanel", new Vector2(windowSize.X / 3f, ImGui.GetContentRegionAvail().Y),
-                ImGuiChildFlags.Border))
+        if (ImGui.BeginChild("MusicSelectPanel", new Vector2(halfWidth, avail.Y), ImGuiChildFlags.Border))
         {
             ImGui.Text("Music Select");
-            
-            /* Keeping backup for basically the only ListBox (old API) call I haven't found bugging out,
-             * in case we later want to convert ListBox <-> BeginListBox calls.
-            ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X);
-            if (ImGui.ListBox("##MusicSelect", ref currentTrackIndex, musicTracks, musicTracks.Length,
-                    (int)((ImGui.GetContentRegionAvail().Y / ImGui.GetTextLineHeightWithSpacing() - 1))))
-            {
-                // Main code
-                DuelistMusic[currentDuelistSelected] = currentTrackIndex + 1;
-                // Not otherwise playing music ; keeping that for the Music Player tab
-            }
-            ImGui.PopItemWidth();
-             * Converting everything Music to BeginListBox to customize size */
-
-            Vector2 LargeBoxSize = new Vector2(ImGui.GetContentRegionAvail().X, LargeBoxCount * 36);
-            if (ImGui.BeginListBox("##MusicSelect", LargeBoxSize))
+            if (ImGui.BeginListBox("##MusicSelect", new Vector2(-1, ImGui.GetContentRegionAvail().Y)))
             {
                 for (int i = 0; i < musicTracks.Length; i++)
                 {
-                    bool isSelected = (currentTrackIndex == i);
+                    bool isSelected = currentTrackIndex == i;
                     if (ImGui.Selectable(musicTracks[i], isSelected))
                     {
                         currentTrackIndex = i;
-                        // Main code
                         DuelistMusic[currentDuelistSelected] = currentTrackIndex + 1;
-                        // Not otherwise playing music ; keeping that for the Music Player tab
                     }
-
                     if (isSelected)
                     {
                         ImGui.SetItemDefaultFocus();
+                        if (scrollToTrack)
+                        {
+                            ImGui.SetScrollHereY(0.5f);
+                            scrollToTrack = false;
+                        }
                     }
                 }
-
                 ImGui.EndListBox();
             }
-
-            ImGui.EndChild();
         }
-        
-        
-        ImGui.SameLine();
+        ImGui.EndChild();
+    }
 
-
-        if (ImGui.BeginChild("RightThirdPanel", new Vector2(windowSize.X / 3f, remainingHeight),
-                ImGuiChildFlags.Border))
+    void RenderMiscMusicTab()
+    {
+        ImGui.Text("Slots Music");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##SlotsMusic", musicTracks[currentSlotMusicIndex]))
         {
-            //Disable the entire Music Player if no Audio Device detected
-            ImGui.BeginDisabled(!hasAudioDevice);
-            
-            ImGui.Text("Music Player");
-            ImGui.Separator();
-            
-            Vector2 SmallBoxSize = new Vector2(ImGui.GetContentRegionAvail().X, SmallBoxCount * 36);
-            if (ImGui.BeginListBox("##MusicSelect", SmallBoxSize))
+            for (int i = 0; i < musicTracks.Length; i++)
             {
-                for (int i = 0; i < musicTracks.Length; i++)
+                bool isSelected = currentSlotMusicIndex == i;
+                if (ImGui.Selectable(musicTracks[i], isSelected))
                 {
-                    bool isSelected = (currentSlotMusicIndex == i);
-                    if (ImGui.Selectable(musicTracks[i], isSelected))
-                    {
-                        currentSlotMusicIndex = i;
-                        // Main code
-                        PlaySelectedTrack(currentSlotMusicIndex);
-                        // Not otherwise changing game data
-                    }
-                    if (isSelected)
-                        ImGui.SetItemDefaultFocus();
+                    currentSlotMusicIndex = i;
                 }
-                ImGui.EndListBox();
-            }
-            
-            Vector2 ButtonSize = new Vector2(ImGui.GetContentRegionAvail().X, Math.Max(windowSize.Y / 10, 72));
-            
-            playStopDisplay = (hasAudioDevice) ? playStopButton : playStopDisabled;
-            if (ImGui.Button(playStopDisplay, ButtonSize))
-            {
-                if (!isMusicPlaying)
+                if (isSelected)
                 {
-                    // Play Music Player tracks, rather than Music Select
-                    PlaySelectedTrack(currentSlotMusicIndex);
-                }
-                else
-                {
-                    StopMusic();
+                    ImGui.SetItemDefaultFocus();
                 }
             }
-            ImGui.EndDisabled();
-            
-            if (ImGui.Button("Extract Music", ButtonSize))
-            {
-                Task.Run(async () => await StartMusicTask());
-            }
-            
-            ImGui.PushStyleColor(ImGuiCol.Button, WarningColor);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, WarningHover);
-            if (ImGui.Button("Reset to Default", ButtonSize))
-            {
-                LoadDefaultMusic();
-                currentTrackIndex = DuelistMusic[currentDuelistSelected] - 1;
-            }
-            ImGui.PopStyleColor(2);
-            
-            ImGui.EndChild();
+            ImGui.EndCombo();
         }
-        
-        ImGui.PopFont();
+
+        ImGui.Spacing();
+        ImGui.Text("Deck Edit Music");
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("##DeckEditMusic", musicTracks[currentDeckEditMusicIndex]))
+        {
+            for (int i = 0; i < musicTracks.Length; i++)
+            {
+                bool isSelected = currentDeckEditMusicIndex == i;
+                if (ImGui.Selectable(musicTracks[i], isSelected))
+                {
+                    currentDeckEditMusicIndex = i;
+                }
+                if (isSelected)
+                {
+                    ImGui.SetItemDefaultFocus();
+                }
+            }
+            ImGui.EndCombo();
+        }
+    }
+
+    void RenderMusicPlayer(float avail_Y)
+    {
+        ImGui.Text("Music Player");
+        ImGui.Separator();
+
+        float buttonHeight = Math.Max(ImGui.GetWindowSize().Y / 10, 72);
+        Vector2 ButtonSize = new Vector2(ImGui.GetContentRegionAvail().X, buttonHeight);
+     
+        int smallBoxCount = 6 + Math.Clamp((int)(avail_Y - 504) / 36, 0, 6);
+        float listHeight = smallBoxCount * 36;
+
+
+        ImGui.BeginDisabled(!hasAudioDevice);
+        if (ImGui.BeginListBox("##PlayerSelect", new Vector2(-1, listHeight)))
+        {
+            for (int i = 0; i < musicTracks.Length; i++)
+            {
+                bool isSelected = playerTrackIndex == i;
+                if (ImGui.Selectable(musicTracks[i], isSelected))
+                {
+                    playerTrackIndex = i;
+                    PlaySelectedTrack(playerTrackIndex);
+                }
+                if (isSelected)
+                    ImGui.SetItemDefaultFocus();
+            }
+            ImGui.EndListBox();
+        }
+
+        playStopDisplay = hasAudioDevice ? playStopButton : playStopDisabled;
+        if (ImGui.Button(playStopDisplay, ButtonSize))
+        {
+            if (!isMusicPlaying)
+            {
+                PlaySelectedTrack(playerTrackIndex);
+            }
+            else
+            {
+                StopMusic();
+            }
+        }
+        ImGui.EndDisabled();
+
+        if (ImGui.Button("Extract Music", ButtonSize))
+        {
+            Task.Run(async () => await StartMusicTask());
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Button, WarningColor);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, WarningHover);
+        if (ImGui.Button("Reset to Default", ButtonSize))
+        {
+            LoadDefaultMusic();
+            currentTrackIndex = DuelistMusic[currentDuelistSelected] - 1;
+            scrollToTrack = true;
+        }
+        ImGui.PopStyleColor(2);
     }
 
     void UpdateAudioDeviceState()
@@ -444,6 +483,7 @@ public class MusicEditorWindow : IImGuiWindow
             DuelistMusic.TryAdd(i, MusicList.defaultSongs[i]);
         }
         currentSlotMusicIndex = 20;
+        currentDeckEditMusicIndex = DeckEditMusicPatch.DefaultTrack - 1;
     }
 
 
@@ -537,6 +577,10 @@ public class MusicEditorWindow : IImGuiWindow
         {
             return;
         }
+        if (musicTracks[trackNumber].EndsWith("N/A"))
+        {
+            return; // unused slot, nothing to play or extract
+        }
         string selectedMp3FilePath = Path.Combine(MusicDirectory, "00" + musicTracks[trackNumber].Substring(0, 2) + ".mp3");
         if (File.Exists(selectedMp3FilePath))
         {
@@ -595,6 +639,7 @@ public class MusicEditorWindow : IImGuiWindow
     {
         new CustomMusicPatch().ApplyOrRemove(bSaveMusicChanges, DuelistMusic);
         ChangeSlotMusic();
+        new DeckEditMusicPatch().Apply((byte)(currentDeckEditMusicIndex + 1));
 
     }
 }

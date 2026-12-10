@@ -2,6 +2,9 @@
 
 public class CardKind
 {
+    /// Monster kinds are Dragon 0 .. Immortal 20.
+    public const int MonsterKindCount = 21;
+
     public static Dictionary<byte, string> Kinds = new Dictionary<byte, string>() {
         { 0, "Dragon" },
         { 1, "Spellcaster" },
