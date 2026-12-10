@@ -91,6 +91,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
     [JsonInclude] public bool bUnifiedEffects;
+    bool unifiedEffectsOutdated;
     [JsonInclude] public bool bRitualVariableSacrifices;
     [JsonInclude] public bool bOnDemandCardArt;
     [JsonInclude] public bool bInvertMonsterBattleWithButtonPress;
@@ -881,7 +882,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         ImGui.Checkbox("[Duel / Ext] Unified Monster and Magic Effects", ref bUnifiedEffects);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Lets monster effect slots use magic effects. Work in progress.\nCurrently: a Flip effect can use Reveal Hand, MNFF, Swap ATK/DEF, Buff DEF, Magic Drain,\nEarthshaker and Flip & Spellbind (0x1D 0x20 0x21 0x22 0x27 0x28 0x49), resolved like the spell.\nThe monster is included in its own targets when the target settings match it.");
+            ImGui.SetTooltip("Lets monster effect slots use magic effects (work in progress).\nFlip, Nature and Destruction slots can run spell effects; per-effect overrides (animation,\nexclude self, resolve as spell); steal turn count; Flip Alter LP with Scope Enemy deals damage.");
+        }
+        if (unifiedEffectsOutdated)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
+            ImGui.TextWrapped("This ISO has an older Unified Effects build. Apply the patches to update it (effect overrides are kept).");
+            ImGui.PopStyleColor();
         }
         
         ImGui.Checkbox("[Duel] Rituals can require 1-3 sacrifices", ref bRitualVariableSacrifices);
@@ -1189,6 +1196,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         bSandBoxMode = new SandboxModePatch().IsApplied();
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
         bUnifiedEffects = new UnifiedEffects().IsApplied();
+        // An older build in the ISO counts as on: the next apply writes this build over it
+        unifiedEffectsOutdated = !bUnifiedEffects && new UnifiedEffects().IsOutdated();
+        bUnifiedEffects |= unifiedEffectsOutdated;
         EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
         bOnDemandCardArt = new OnDemandCardArt().IsApplied();
         bRitualVariableSacrifices = new RitualVariableSacrifices().IsApplied();
@@ -1594,6 +1604,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new DcRuleChanges().Apply((DcRules)CurrentRule);
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
         new UnifiedEffects().ApplyOrRemove(bUnifiedEffects);
+        unifiedEffectsOutdated = false;
         new OnDemandCardArt().ApplyOrRemove(bOnDemandCardArt);
         new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
         if (!bSlusExtension)

@@ -13,6 +13,13 @@ public static class EffectOverridesEditor
     static readonly string[] SlotNames = { "Attack", "Movement", "Nature", "Flip", "Destruction" };
     const int FlipSlot = 3;
 
+    /// <summary>Sets the next item's width to a fraction of the space left on the line, like the rest of the tool
+    /// (GetContentRegionAvail), so it keeps its proportions at any window size or resolution.</summary>
+    public static void SetItemWidthFraction(float fraction = 1f)
+    {
+        ImGui.SetNextItemWidth(Math.Max(ImGui.GetContentRegionAvail().X * fraction, 1f));
+    }
+
     static string IdLabel(int id)
     {
         return $"0x{id:X2} {(EffectId)id}";
@@ -21,44 +28,78 @@ public static class EffectOverridesEditor
     const int NatureSlot = 2;
     /// <summary>Id byte of an empty slot (the whole record is 0xFF); always allowed.</summary>
     public const int NoEffectId = 0xFF;
-    const string NoneLabel = "None (no effect)";
+    public const string NoneLabel = "None (no effect)";
 
-    /// <summary>True when the slot gets an id combo instead of a number field (Nature, Flip, Destruction with the patch).</summary>
-    public static bool HasIdCombo(int slot)
+    const int DestructionSlot = 4;
+    const int StealPermanent = 255;
+
+    /// <summary>Steal turns live in the Extra Data lower value's low byte; only the Destruction bridge reads it (UE_StealTurns).</summary>
+    public static bool HasStealTurns(int slot, Effect effect)
     {
-        return EffectCapabilities.UnifiedEffectsApplied && EffectOverrides.AllowedIds(slot) != null;
+        return EffectCapabilities.UnifiedEffectsApplied && slot == DestructionSlot && effect.EffectId == EffectId.RevoltOrSteal;
     }
 
-    /// <summary>Monster slot effect id combo (D13). Returns true when the id changed; the caller stores it.</summary>
-    public static bool DrawSlotIdCombo(string label, int slot, ref int currentId)
+    /// <summary>Steal turn count: 0/1 = vanilla (back at the next Standby), N = N of the stealer's turns, 255 = permanent.
+    /// Keeps the high byte of the lower value. Returns true when the value changed.</summary>
+    public static bool DrawStealTurns(string id, Effect effect)
+    {
+        int turns = effect.EffectDataLower & 0xFF;
+        bool permanent = turns == StealPermanent;
+        bool changed = false;
+        ImGui.Text("Steal turns");
+        ImGui.SameLine();
+        ImGui.BeginDisabled(permanent);
+        SetItemWidthFraction(0.3f);
+        if (ImGui.InputInt($"##StealTurns{id}", ref turns, 0))
+        {
+            turns = Math.Clamp(turns, 0, StealPermanent);
+            changed = true;
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Checkbox($"Permanent (255)##StealPerm{id}", ref permanent))
+        {
+            turns = permanent ? StealPermanent : 1;
+            changed = true;
+        }
+        if (changed)
+        {
+            effect.EffectDataLower = (ushort)((effect.EffectDataLower & 0xFF00) | turns);
+        }
+        ImGui.TextColored(new System.Numerics.Vector4(0.7f, 0.7f, 0.7f, 1f),
+            "0/1 = vanilla (returned at the next Standby). Destruction steals only; Flip/Nature steals stay vanilla.");
+        return changed;
+    }
+
+    /// <summary>
+    /// Effect id dropdown (D13) for a monster slot or a magic table row: lists only <paramref name="offered"/>, so no
+    /// invalid id can be entered. A stored id outside the list (vanilla data, older mods) stays selected and is marked;
+    /// it is never changed silently. Returns true when the user picked another id; the caller stores it.
+    /// </summary>
+    public static bool DrawIdCombo(string label, IEnumerable<EffectId> offered, string where, bool allowNone, ref int currentId)
     {
         bool changed = false;
-        byte[] allowed = EffectOverrides.AllowedIds(slot)!;
-        EffectContext context = EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)slot);
-        bool currentAllowed = currentId == NoEffectId || Array.IndexOf(allowed, (byte)currentId) >= 0;
+        EffectId[] ids = offered.OrderBy(i => (byte)i).ToArray();
+        bool currentAllowed = (allowNone && currentId == NoEffectId) || ids.Contains((EffectId)currentId);
         string preview = currentId == NoEffectId ? NoneLabel
-            : currentAllowed ? IdLabel(currentId) : $"(current, not allowed) {IdLabel(currentId)}";
-        ImGui.SetNextItemWidth(260);
+            : currentAllowed ? IdLabel(currentId) : $"! {IdLabel(currentId)}";
+        SetItemWidthFraction();
         if (ImGui.BeginCombo(label, preview))
         {
             if (!currentAllowed)
             {
                 ImGui.Selectable(preview, true);
             }
-            if (ImGui.Selectable(NoneLabel, currentId == NoEffectId) && currentId != NoEffectId)
+            if (allowNone && ImGui.Selectable(NoneLabel, currentId == NoEffectId) && currentId != NoEffectId)
             {
                 currentId = NoEffectId;
                 changed = true;
             }
-            foreach (byte id in allowed.OrderBy(i => i))
+            foreach (EffectId id in ids)
             {
-                if (EffectCapabilities.GetSupport(context, new Effect(EffectBytes(id))) != EffectSupport.Handled)
+                if (ImGui.Selectable(IdLabel((byte)id), (byte)id == currentId) && (byte)id != currentId)
                 {
-                    continue;
-                }
-                if (ImGui.Selectable(IdLabel(id), id == currentId))
-                {
-                    currentId = id;
+                    currentId = (byte)id;
                     changed = true;
                 }
             }
@@ -67,17 +108,17 @@ public static class EffectOverridesEditor
         if (!currentAllowed)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.OrangeRed).value);
-            ImGui.TextWrapped($"This id is not offered for the {SlotNames[slot]} slot. It stays until you pick another one.");
+            ImGui.TextWrapped($"This id is not offered for {where}. It stays until you pick another one.");
             ImGui.PopStyleColor();
         }
         return changed;
     }
 
-    static byte[] EffectBytes(byte id)
+    /// <summary>Monster slot id dropdown: ids the game runs in that slot (vanilla, plus bridged ones with the patch).</summary>
+    public static bool DrawSlotIdCombo(string label, int slot, ref int currentId)
     {
-        byte[] bytes = new byte[8];
-        bytes[1] = id;
-        return bytes;
+        EffectContext context = EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)slot);
+        return DrawIdCombo(label, EffectCapabilities.OfferedIds(context), $"the {SlotNames[slot]} slot", true, ref currentId);
     }
 
     static void DrawAnimationCombo(string label, EffectOverrideEntry entry, (byte Cmd, string Name)[] choices)
@@ -85,7 +126,7 @@ public static class EffectOverridesEditor
         string preview = entry.Animation == EffectOverrides.NoAnimation
             ? "Default animation"
             : choices.Where(c => c.Cmd == entry.Animation).Select(c => c.Name).DefaultIfEmpty($"0x{entry.Animation:X2} (not in this group)").First();
-        ImGui.SetNextItemWidth(260);
+        SetItemWidthFraction(0.6f);
         if (ImGui.BeginCombo(label, preview))
         {
             if (ImGui.Selectable("Default animation", entry.Animation == EffectOverrides.NoAnimation))

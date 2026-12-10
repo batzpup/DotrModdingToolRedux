@@ -116,23 +116,106 @@ public static class EffectCapabilities
         {
             return EffectSupport.NotUsedByContext;
         }
-        if (handled[context].Contains(effect.EffectId) || IsBridged(context, effect))
+        return IsHandled(context, effect.EffectId) ? EffectSupport.Handled : EffectSupport.NotHandled;
+    }
+
+    /// <summary>The game (vanilla, or with the applied Unified Effects phases) runs this id in this context.</summary>
+    public static bool IsHandled(EffectContext context, EffectId id)
+    {
+        return handled.TryGetValue(context, out HashSet<EffectId>? ids) && ids.Contains(id) || IsBridged(context, id);
+    }
+
+    /// <summary>
+    /// D13 "allowed" filter: ids that are handled in a context but make no sense there. Empty until the user reviews
+    /// a slot's list; a phase that opens a slot adds its exclusions here.
+    /// </summary>
+    static readonly Dictionary<EffectContext, HashSet<EffectId>> notOffered = new Dictionary<EffectContext, HashSet<EffectId>>();
+
+    /// <summary>
+    /// Ids the editor offers in its effect id dropdown for this context: handled and allowed (D13). The only list the
+    /// editor uses, so it follows the patch state and every phase that widens <see cref="handled"/> or the bridges.
+    /// Contexts where the game ignores the id (equip, limited traps) offer only <see cref="EffectId.HardcodedByCard"/>.
+    /// </summary>
+    public static IEnumerable<EffectId> OfferedIds(EffectContext context)
+    {
+        if (context is EffectContext.PowerUp or EffectContext.TrapLimitedRange)
         {
-            return EffectSupport.Handled;
+            return new[] { EffectId.HardcodedByCard };
         }
-        return EffectSupport.NotHandled;
+        notOffered.TryGetValue(context, out HashSet<EffectId>? excluded);
+        return Enum.GetValues<EffectId>()
+            .Where(id => IsHandled(context, id) && (excluded == null || !excluded.Contains(id)));
+    }
+
+    /// <summary>Effect ids whose handler searches units on the Field, so any unit selector makes sense.</summary>
+    static readonly HashSet<EffectId> unitTargetIds = Ids(0x04, 0x12, 0x13, 0x17, 0x18, 0x1F, 0x24, 0x25, 0x36);
+
+    /// <summary>Unit selectors: monster types, attributes, groups and stat filters. Not the special keys (LP selectors,
+    /// graveyard, leader type, per-card multiplier, no-unit) and not the modes with no handler.</summary>
+    static readonly byte[] unitModes = Enumerable.Range(0x00, 0x23).Select(i => (byte)i)
+        .Concat(new byte[] { 0x24, 0x25, 0x2D, 0x30, 0x31, 0x33, 0x34, 0x35, 0x36, 0x37, 0x39, 0x3A, 0x3B, 0x3C }).ToArray();
+
+    /// <summary>Effect ids that act on a group (all monsters / spells / cards); vanilla uses 1D/1E/1F/34.</summary>
+    static readonly HashSet<EffectId> groupTargetIds = Ids(0x1E, 0x20, 0x21, 0x22, 0x23, 0x3E, 0x41, 0x43, 0x47, 0x49, 0x4A, 0x4D, 0x53);
+
+    static readonly byte[] groupModes = { 0x1D, 0x1E, 0x1F, 0x34 };
+
+    /// <summary>Every other id: only the search modes the vanilla tables use with it (Session 9 tally of both tables).
+    /// Most of them ignore the target entirely (0x3D = no unit, 0x1B = self).</summary>
+    static readonly Dictionary<EffectId, byte[]> vanillaModes = new Dictionary<EffectId, byte[]> {
+        [(EffectId)0x01] = new byte[] { 0x1A }, [(EffectId)0x02] = new byte[] { 0x3D }, [(EffectId)0x05] = new byte[] { 0x1B },
+        [(EffectId)0x06] = new byte[] { 0x0F, 0x1B }, [(EffectId)0x07] = new byte[] { 0x1B }, [(EffectId)0x08] = new byte[] { 0x1B },
+        [(EffectId)0x09] = new byte[] { 0x1B }, [(EffectId)0x0A] = new byte[] { 0x01 }, [(EffectId)0x0B] = new byte[] { 0x00 },
+        [(EffectId)0x0C] = new byte[] { 0x1B }, [(EffectId)0x0D] = new byte[] { 0x3D, 0x32 }, [(EffectId)0x0E] = new byte[] { 0x3D, 0x29 },
+        [(EffectId)0x0F] = new byte[] { 0x3D }, [(EffectId)0x11] = new byte[] { 0x3D }, [(EffectId)0x14] = new byte[] { 0x1B, 0x1D, 0x1E, 0x1F },
+        [(EffectId)0x16] = new byte[] { 0x1B }, [(EffectId)0x1A] = new byte[] { 0x3D }, [(EffectId)0x1B] = new byte[] { 0x1B },
+        [(EffectId)0x1D] = new byte[] { 0x3D }, [(EffectId)0x26] = new byte[] { 0x3D }, [(EffectId)0x27] = new byte[] { 0x3D },
+        [(EffectId)0x28] = new byte[] { 0x3D }, [(EffectId)0x29] = new byte[] { 0x3D }, [(EffectId)0x2A] = new byte[] { 0x3D },
+        [(EffectId)0x2B] = new byte[] { 0x3D }, [(EffectId)0x2C] = new byte[] { 0x3D }, [(EffectId)0x2D] = new byte[] { 0x3D },
+        [(EffectId)0x2E] = new byte[] { 0x3D }, [(EffectId)0x30] = new byte[] { 0x3D }, [(EffectId)0x31] = new byte[] { 0x3D },
+        [(EffectId)0x32] = new byte[] { 0x1C }, [(EffectId)0x33] = new byte[] { 0x37 }, [(EffectId)0x34] = new byte[] { 0x2A },
+        [(EffectId)0x35] = new byte[] { 0x22, 0x2E, 0x2F, 0x38 }, [(EffectId)0x37] = new byte[] { 0x14 }, [(EffectId)0x38] = new byte[] { 0x1C },
+        [(EffectId)0x39] = new byte[] { 0x3D }, [(EffectId)0x3A] = new byte[] { 0x1A }, [(EffectId)0x3B] = new byte[] { 0x2B, 0x2C },
+        [(EffectId)0x3C] = new byte[] { 0x1C }, [(EffectId)0x3D] = new byte[] { 0x3D }, [(EffectId)0x3F] = new byte[] { 0x1B },
+        [(EffectId)0x42] = new byte[] { 0x1B }, [(EffectId)0x46] = new byte[] { 0x3D }, [(EffectId)0x48] = new byte[] { 0x3D },
+        [(EffectId)0x4B] = new byte[] { 0x3D }, [(EffectId)0x4C] = new byte[] { 0x3D }, [(EffectId)0x4E] = new byte[] { 0x02 },
+        [(EffectId)0x4F] = new byte[] { 0x1B }, [(EffectId)0x50] = new byte[] { 0x3D }, [(EffectId)0x51] = new byte[] { 0x3D },
+        [(EffectId)0x52] = new byte[] { 0x3D }, [(EffectId)0x54] = new byte[] { 0x34 }, [(EffectId)0x55] = new byte[] { 0x3D },
+        [(EffectId)0x56] = new byte[] { 0x3D }, [(EffectId)0x57] = new byte[] { 0x3D }, [(EffectId)0x58] = new byte[] { 0x3D },
+    };
+
+    /// <summary>
+    /// Search modes the editor offers for an effect id: any unit selector for ids that search units, the group modes for
+    /// group ids, otherwise the modes vanilla uses with that id. Null = not mapped (the editor offers every named mode).
+    /// </summary>
+    public static byte[]? OfferedSearchModes(EffectId id)
+    {
+        if (unitTargetIds.Contains(id))
+        {
+            return unitModes;
+        }
+        if (groupTargetIds.Contains(id))
+        {
+            return groupModes;
+        }
+        return vanillaModes.TryGetValue(id, out byte[]? modes) ? modes : null;
     }
 
     public static bool IsBridged(EffectContext context, Effect effect)
     {
-        if (!UnifiedEffectsApplied || handled[context].Contains(effect.EffectId))
+        return IsBridged(context, effect.EffectId);
+    }
+
+    static bool IsBridged(EffectContext context, EffectId id)
+    {
+        if (!UnifiedEffectsApplied || handled.TryGetValue(context, out HashSet<EffectId>? ids) && ids.Contains(id))
         {
             return false;
         }
         return context switch {
-            EffectContext.MonsterFlip => flipBridgeIds.Contains(effect.EffectId),
+            EffectContext.MonsterFlip => flipBridgeIds.Contains(id),
             EffectContext.MonsterDestruction or EffectContext.MonsterNature =>
-                Array.IndexOf(EffectOverrides.SlotBridgeIds, (byte)effect.EffectId) >= 0,
+                Array.IndexOf(EffectOverrides.SlotBridgeIds, (byte)id) >= 0,
             _ => false
         };
     }

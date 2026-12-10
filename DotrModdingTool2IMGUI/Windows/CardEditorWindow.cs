@@ -370,10 +370,16 @@ class CardEditorWindow : IImGuiWindow
         //pos.X = pos.X + middleWindowSize.X * 0.02f; // 2% ImGui offset quick-fix ; useful if Border is on.
 
         // Generate All Card Text, centered at the top of the middle panel
+        // Size scales with the card frame (imageScale is 2.4 at 1920x1080), so the space above the card keeps its
+        // proportions. The label uses the nearest preloaded font size (crisp; font scaling blurs it), 32 at 1920x1080;
+        // the height follows the wanted size, not the font picked, so it keeps scaling past the largest font.
         const string generateAllLabel = "Generate All Card Text";
+        float wantedFontSize = 32 * imageScale / 2.4f;
+        ImFontPtr generateAllFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, (int)MathF.Round(wantedFontSize));
+        ImGui.PushFont(generateAllFont);
         Vector2 generateAllSize = new Vector2(
-            Math.Max(frameImageSize.X * 0.8f, ImGui.CalcTextSize(generateAllLabel).X + ImGui.GetStyle().FramePadding.X * 4),
-            ImGui.GetTextLineHeight() * 2.5f);
+            frameImageSize.X * 0.8f,
+            Math.Max(ImGui.GetTextLineHeight() * 2.2f * wantedFontSize / generateAllFont.FontSize, ImGui.GetFrameHeight()));
         ImGui.SetCursorPos(new Vector2((middleWindowSize.X - generateAllSize.X) / 2f, ImGui.GetStyle().WindowPadding.Y));
         if (ImGui.Button(generateAllLabel, generateAllSize))
         {
@@ -397,6 +403,7 @@ class CardEditorWindow : IImGuiWindow
                 allTextBeforeGenerate = null;
             }
         }
+        ImGui.PopFont();
 
         ImGui.SetCursorPos(pos);
         ImGui.Image(cardFrame, frameImageSize);
@@ -877,7 +884,10 @@ class CardEditorWindow : IImGuiWindow
         ImGui.Text("Card Text: ");
         string text = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + currentCardIndex];
         ImGui.InputTextMultiline("##EffectText", ref text, 200, new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() * 15));
-        if (ImGui.Button("Auto Generate"))
+        // Buttons share the row in equal thirds of the panel width, so they scale with the window.
+        float buttonWidth = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X * 2) / 3f;
+        bool canUndo = textBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex;
+        if (ImGui.Button("Auto Generate", new Vector2(buttonWidth, 0)))
         {
             textBeforeGenerate = (currentCardIndex, text);
             text = EffectTextGenerator.Generate(currentCardIndex);
@@ -887,6 +897,19 @@ class CardEditorWindow : IImGuiWindow
             ImGui.SetTooltip("Writes a draft description from this card's effect data.\nCards without an effect get ~.");
         }
         ImGui.SameLine();
+        if (ImGui.Button("Reset", new Vector2(buttonWidth, 0)))
+        {
+            text = "~";
+        }
+        if (canUndo)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Undo Generate", new Vector2(buttonWidth, 0)))
+            {
+                text = textBeforeGenerate!.Value.Text;
+                textBeforeGenerate = null;
+            }
+        }
         bool keepText = AutoGenExcluder.IsExcluded(currentCardIndex);
         if (ImGui.Checkbox("Exclude from Generate All", ref keepText))
         {
@@ -895,19 +918,6 @@ class CardEditorWindow : IImGuiWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Generate All Card Text leaves this card's text as it is.\nThe randomiser's Regenerate Card Text option ignores this.");
-        }
-        if (textBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Undo Generate"))
-            {
-                text = previous.Text;
-                textBeforeGenerate = null;
-            }
-        }
-        if (ImGui.Button("Reset"))
-        {
-            text = "~";
         }
         StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + currentCardIndex] = text;
     }
@@ -1164,7 +1174,7 @@ class CardEditorWindow : IImGuiWindow
                     ImGui.PopStyleColor();
                 }
                 ImGui.Text($"Original: ({Effects.MonsterEffectOwners.ElementAt(monsterEffectTableEditorIndex).Value.Current})");
-                ImGui.SetNextItemWidth(200);
+                EffectOverridesEditor.SetItemWidthFraction(0.3f);
 
                 if (ImGui.InputInt("Current monster effect index", ref monsterEffectTableEditorIndex))
                 {
@@ -1229,20 +1239,18 @@ class CardEditorWindow : IImGuiWindow
                             {
                                 case 0:
                                     ImGui.Text($"{Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].effectName}");
-                                    if (EffectOverridesEditor.HasIdCombo(verticalHeaderIndex)
-                                        ? EffectOverridesEditor.DrawSlotIdCombo($"##EffectId{verticalHeaderIndex}", verticalHeaderIndex, ref currentMonsterEffectId[verticalHeaderIndex])
-                                        : ImGui.InputInt($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex]))
+                                    if (EffectOverridesEditor.DrawSlotIdCombo($"##EffectId{verticalHeaderIndex}", verticalHeaderIndex,
+                                            ref currentMonsterEffectId[verticalHeaderIndex]))
                                     {
                                         int value = currentMonsterEffectId[verticalHeaderIndex];
-                                        if (value == EffectOverridesEditor.NoEffectId && EffectOverridesEditor.HasIdCombo(verticalHeaderIndex))
+                                        if (value == EffectOverridesEditor.NoEffectId)
                                         {
                                             Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].DisableEffect();
                                         }
                                         else
                                         {
-                                            int wrappedValue = ((value - 1) % 88 + 88) % 88 + 1;
-                                            Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectId =
-                                                (EffectId)wrappedValue;
+                                            Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectId = (EffectId)value;
+                                            DefaultSearchMode(Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex]);
                                         }
                                     }
                                     DrawEffectSupportNote(
@@ -1252,44 +1260,34 @@ class CardEditorWindow : IImGuiWindow
                                 case 1:
                                     ImGui.Text(
                                         $"{Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].SearchModeName}");
-                                    if (ImGui.InputInt($"##EffectTarget{verticalHeaderIndex}", ref currentMonsterEffectSearchMode[verticalHeaderIndex]))
+                                    Effect targetEffect = Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex];
+                                    if (DrawSearchModeCombo($"##EffectTarget{verticalHeaderIndex}", ref currentMonsterEffectSearchMode[verticalHeaderIndex],
+                                            targetEffect, true))
                                     {
-                                        int value = currentMonsterEffectSearchMode[verticalHeaderIndex];
-                                        int wrappedValue = (value % 62 + 62) % 62;
-
-                                        Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].SearchMode =
-                                            (SearchMode)wrappedValue;
+                                        if (currentMonsterEffectSearchMode[verticalHeaderIndex] == NoSearchMode)
+                                        {
+                                            targetEffect.DisableEffect();
+                                        }
+                                        else
+                                        {
+                                            targetEffect.SearchMode = (SearchMode)currentMonsterEffectSearchMode[verticalHeaderIndex];
+                                        }
                                     }
                                     break;
                                 case 2:
                                     ImGui.Text(
                                         $"{Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].SearchModeTargetingName}");
-                                    if (ImGui.InputInt($"##EffectTargetType{verticalHeaderIndex}",
-                                            ref currentMonsterEffectSearchModeTargeting[verticalHeaderIndex], 0x40))
+                                    if (DrawScopeCombo($"##EffectTargetType{verticalHeaderIndex}", ref currentMonsterEffectSearchModeTargeting[verticalHeaderIndex],
+                                            Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex], (EffectSlot)verticalHeaderIndex))
                                     {
-                                        int value = currentMonsterEffectSearchModeTargeting[verticalHeaderIndex];
-                                        int wrappedValue;
-
-                                        if (value > 255)
-                                        {
-                                            wrappedValue = 0x00;
-                                        }
-                                        else if (value < 0xc0 && value > 0x80)
-                                        {
-                                            wrappedValue = 0xc0;
-                                        }
-                                        else
-                                        {
-                                            wrappedValue = (value % 0x100 + 0x100) % 0x100;
-                                        }
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].SearchModeTargeting =
-                                            (SearchModeTargeting)wrappedValue;
+                                            (SearchModeTargeting)currentMonsterEffectSearchModeTargeting[verticalHeaderIndex];
                                     }
                                     break;
                                 case 3:
                                 {
                                     Effect editedEffect = Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex];
-                                    ImGui.SetNextItemWidth(100);
+                                    EffectOverridesEditor.SetItemWidthFraction(0.4f);
                                     if (ImGui.InputInt($"##Monster Effect Data Upper ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataUpper[verticalHeaderIndex], 0))
                                     {
@@ -1301,7 +1299,7 @@ class CardEditorWindow : IImGuiWindow
                                     var (upperLabel, lowerLabel) = EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex);
                                     ImGui.SameLine();
                                     EffectParameterLabel(upperLabel);
-                                    ImGui.SetNextItemWidth(100);
+                                    EffectOverridesEditor.SetItemWidthFraction(0.4f);
                                     if (ImGui.InputInt($"##Monster Effect Data Lower ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataLower[verticalHeaderIndex],
                                             0))
@@ -1313,6 +1311,11 @@ class CardEditorWindow : IImGuiWindow
                                     }
                                     ImGui.SameLine();
                                     EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex).Lower);
+                                    if (EffectOverridesEditor.HasStealTurns(verticalHeaderIndex, editedEffect) &&
+                                        EffectOverridesEditor.DrawStealTurns($"{verticalHeaderIndex}", editedEffect))
+                                    {
+                                        currentMonsterEffectDataLower[verticalHeaderIndex] = editedEffect.EffectDataLower;
+                                    }
                                     break;
                                 }
                             }
@@ -1338,7 +1341,7 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.Separator();
 
                 ImGui.Text($"Original: ({Effects.NonMonsterOwners.ElementAt(magicEffectTableEditorIndex)})");
-                ImGui.SetNextItemWidth(200);
+                EffectOverridesEditor.SetItemWidthFraction(0.3f);
                 if (ImGui.InputInt("Current Magic effect index", ref magicEffectTableEditorIndex))
                 {
                     if (magicEffectTableEditorIndex < 0)
@@ -1373,12 +1376,12 @@ class CardEditorWindow : IImGuiWindow
                         {
                             case 0:
                                 ImGui.Text($"{Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].effectName}");
-                                if (ImGui.InputInt($"##EffectId{i}", ref currentMagicEffectId))
+                                if (EffectOverridesEditor.DrawIdCombo($"##EffectId{i}",
+                                        MagicTableEntryContexts(magicEffectTableEditorIndex).SelectMany(EffectCapabilities.OfferedIds).Distinct(),
+                                        "the cards that use this row", false, ref currentMagicEffectId))
                                 {
-                                    int value = currentMagicEffectId;
-                                    int wrappedValue = ((value - 1) % 88 + 88) % 88 + 1;
-                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectId =
-                                        (EffectId)wrappedValue;
+                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectId = (EffectId)currentMagicEffectId;
+                                    DefaultSearchMode(Effects.NonMonsterEffectsList[magicEffectTableEditorIndex]);
                                 }
                                 foreach (EffectContext context in MagicTableEntryContexts(magicEffectTableEditorIndex))
                                 {
@@ -1388,45 +1391,27 @@ class CardEditorWindow : IImGuiWindow
                             case 1:
                                 ImGui.Text(
                                     $"{Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchModeName}");
-                                if (ImGui.InputInt($"##EffectTarget{i}", ref currentMagicEffectSearchMode))
+                                if (DrawSearchModeCombo($"##EffectTarget{i}", ref currentMagicEffectSearchMode,
+                                        Effects.NonMonsterEffectsList[magicEffectTableEditorIndex], false))
                                 {
-                                    int value = currentMagicEffectSearchMode;
-                                    int wrappedValue = (value % 62 + 62) % 62;
-
-                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchMode =
-                                        (SearchMode)wrappedValue;
+                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchMode = (SearchMode)currentMagicEffectSearchMode;
                                 }
                                 break;
                             case 2:
                                 ImGui.Text(
                                     $"{Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchModeTargetingName}");
-                                if (ImGui.InputInt($"##EffectTarget{i}",
-                                        ref currentMagicEffectSearchModeTargeting, 0x40))
+                                if (DrawScopeCombo($"##EffectTargetType{i}", ref currentMagicEffectSearchModeTargeting,
+                                        Effects.NonMonsterEffectsList[magicEffectTableEditorIndex], MagicEffectSlot(magicEffectTableEditorIndex)))
                                 {
-                                    int value = currentMagicEffectSearchModeTargeting;
-                                    int wrappedValue;
-
-                                    if (value > 255)
-                                    {
-                                        wrappedValue = 0x00;
-                                    }
-                                    else if (value < 0xc0 && value > 0x80)
-                                    {
-                                        wrappedValue = 0xc0;
-                                    }
-                                    else
-                                    {
-                                        wrappedValue = (value % 0x100 + 0x100) % 0x100;
-                                    }
                                     Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchModeTargeting =
-                                        (SearchModeTargeting)wrappedValue;
+                                        (SearchModeTargeting)currentMagicEffectSearchModeTargeting;
                                 }
                                 break;
                             case 3:
                             {
                                 Effect editedEffect = Effects.NonMonsterEffectsList[magicEffectTableEditorIndex];
                                 EffectSlot slot = MagicEffectSlot(magicEffectTableEditorIndex);
-                                ImGui.SetNextItemWidth(100);
+                                EffectOverridesEditor.SetItemWidthFraction(0.4f);
                                 if (ImGui.InputInt($"##Magic Effect Data Upper ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataUpper, 0))
                                 {
@@ -1437,7 +1422,7 @@ class CardEditorWindow : IImGuiWindow
                                 }
                                 ImGui.SameLine();
                                 EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Upper);
-                                ImGui.SetNextItemWidth(100);
+                                EffectOverridesEditor.SetItemWidthFraction(0.4f);
                                 if (ImGui.InputInt($"##Magic Effect Data Lower ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataLower,
                                         0))
@@ -1474,11 +1459,13 @@ class CardEditorWindow : IImGuiWindow
     {
         if (EffectParameterInfo.IsUncertain(label))
         {
-            ImGui.TextColored(new GuiColour(Color.Orange).value, label);
+            ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
+            ImGui.TextWrapped(label);
+            ImGui.PopStyleColor();
         }
         else
         {
-            ImGui.Text(label);
+            ImGui.TextWrapped(label); // wraps at the cell edge instead of running past it
         }
     }
 
@@ -1685,6 +1672,125 @@ class CardEditorWindow : IImGuiWindow
     }
 
     /// <summary>Contexts of every non-monster card using this magic table entry; the vanilla owner if none use it.</summary>
+    static readonly (int Value, string Name)[] ScopeChoices = {
+        (0x00, "None / not side-based (0x00)"), (0x40, "Own side (0x40)"), (0x80, "Enemy side (0x80)"), (0xC0, "Both sides (0xC0)")
+    };
+
+    /// <summary>Search modes the game reads; modes with no handler (Unknown_*, Unused_*) are not offered.</summary>
+    static readonly SearchMode[] OfferedSearchModes = Enum.GetValues<SearchMode>()
+        .Where(m => !m.ToString().StartsWith("Unknown_") && !m.ToString().StartsWith("Unused_"))
+        .OrderBy(m => (byte)m).ToArray();
+
+    static string SearchModeLabel(int mode)
+    {
+        return $"0x{mode:X2} {Enum.GetName(typeof(SearchMode), (SearchMode)mode) ?? "Unknown"}";
+    }
+
+    /// <summary>After a new effect id: if the stored target is not offered for it, use the id's first offered target.</summary>
+    static void DefaultSearchMode(Effect effect)
+    {
+        if (EffectCapabilities.OfferedSearchModes(effect.EffectId) is { Length: > 0 } modes && !modes.Contains((byte)effect.SearchMode))
+        {
+            effect.SearchMode = (SearchMode)modes[0];
+        }
+    }
+
+    const int NoSearchMode = 0xFF;
+
+    /// <summary>
+    /// Effect Target dropdown: the modes that make sense for the effect id (<see cref="EffectCapabilities.OfferedSearchModes"/>).
+    /// "None (no effect)" empties the whole slot, like None in Effect Id. A stored mode that is not offered stays selected,
+    /// marked "!" (tooltip explains). Returns true when changed; <paramref name="mode"/> is <see cref="NoSearchMode"/> for None.
+    /// </summary>
+    static bool DrawSearchModeCombo(string label, ref int mode, Effect effect, bool allowNone)
+    {
+        bool changed = false;
+        bool empty = effect.Bytes[1] == 0xFF;
+        IEnumerable<SearchMode> list = EffectCapabilities.OfferedSearchModes(effect.EffectId) is { } ids
+            ? ids.Select(i => (SearchMode)i)
+            : OfferedSearchModes;
+        SearchMode[] offered = empty ? Array.Empty<SearchMode>() : list.OrderBy(m => (byte)m).ToArray();
+        bool ok = empty || offered.Contains((SearchMode)mode);
+        string preview = empty ? EffectOverridesEditor.NoneLabel : ok ? SearchModeLabel(mode) : $"! {SearchModeLabel(mode)}";
+        EffectOverridesEditor.SetItemWidthFraction();
+        if (ImGui.BeginCombo(label, preview))
+        {
+            if (!ok)
+            {
+                ImGui.Selectable(preview, true);
+            }
+            if (allowNone && ImGui.Selectable(EffectOverridesEditor.NoneLabel, empty) && !empty)
+            {
+                mode = NoSearchMode;
+                changed = true;
+            }
+            foreach (SearchMode m in offered)
+            {
+                if (ImGui.Selectable(SearchModeLabel((byte)m), (byte)m == mode) && (byte)m != mode)
+                {
+                    mode = (byte)m;
+                    changed = true;
+                }
+            }
+            ImGui.EndCombo();
+        }
+        if (!ok && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("This target is not offered for this effect id. It stays until you pick another one.");
+        }
+        return changed;
+    }
+
+    /// <summary>Effect Target Scope dropdown: the side bits (top two bits of the effect's first byte).</summary>
+    static bool DrawScopeCombo(string label, ref int scope, Effect effect, EffectSlot slot)
+    {
+        bool changed = false;
+        int current = scope;
+        bool lp = effect.EffectId == EffectId.AlterLifePoints;
+        // Alter LP: Scope picks heal (Own) or damage (Enemy); None and Both make the game do nothing (verified, Session 9)
+        bool Blocked(int value) => lp && value is 0x00 or 0xC0;
+        bool empty = effect.Bytes[1] == 0xFF;
+        string preview = empty ? EffectOverridesEditor.NoneLabel : ScopeChoices.FirstOrDefault(c => c.Value == current).Name ?? $"0x{scope:X2}";
+        if (!empty && Blocked(scope))
+        {
+            preview = $"! {preview}";
+        }
+        EffectOverridesEditor.SetItemWidthFraction();
+        if (ImGui.BeginCombo(label, preview))
+        {
+            foreach ((int value, string name) in ScopeChoices.Where(c => !Blocked(c.Value)))
+            {
+                if (ImGui.Selectable(name, value == scope) && value != scope)
+                {
+                    scope = value;
+                    changed = true;
+                }
+            }
+            ImGui.EndCombo();
+        }
+        if (Blocked(scope) && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Alter LP does nothing with this scope. It stays until you pick another one.");
+        }
+        if (lp && slot != EffectSlot.Flip) // user: the Flip note is not needed
+        {
+            ImGui.TextWrapped(LpScopeNote(slot));
+        }
+        return changed;
+    }
+
+    static string LpScopeNote(EffectSlot slot)
+    {
+        const string rule = "LP operation (Extra Data upper): Own 0 = heal you, Enemy 1 = damage, Enemy 0 = heal the opponent, 4 = set LP";
+        return slot switch {
+            EffectSlot.Flip or EffectSlot.Destruction when EffectCapabilities.UnifiedEffectsApplied =>
+                rule + ", Own 1 = damage you (Unified Effects)",
+            EffectSlot.Flip => "Always heals; Enemy heals the opponent (damage needs Unified Effects)",
+            EffectSlot.Attack or EffectSlot.Movement or EffectSlot.Nature => "Whose LP changes; the LP operation decides heal or damage",
+            _ => rule
+        };
+    }
+
     static IEnumerable<EffectContext> MagicTableEntryContexts(int magicEffectIndex)
     {
         List<EffectContext> contexts = CardConstant.List

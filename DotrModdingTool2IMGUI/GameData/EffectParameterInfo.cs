@@ -122,10 +122,18 @@ public static class EffectParameterInfo
     /// </summary>
     public static int LifePointOperation(EffectEntryContext c)
     {
+        // Verified (Session 9): Destruction (0x251B80) and Ta_Do_Magic (0x253B4C) build cmd 08 for Scope Own and cmd 09 for
+        // Scope Enemy. cmd 08 always heals (upper read only for Set = 4); cmd 09 applies 0x25FB00(side, upper, lower), so
+        // Enemy + upper 1 damages and Enemy + upper 0 heals the opponent. Native Flip only builds cmd 08; Unified Effects
+        // sends Flip Enemy + upper 1 through Ta_Do_Magic (Flip burn).
+        bool enemyApplies = c.Side == 2 && (c.Slot is EffectSlot.Magic or EffectSlot.FullTrap or EffectSlot.LimitedTrap or EffectSlot.Destruction
+            || c.Slot == EffectSlot.Flip && EffectCapabilities.UnifiedEffectsApplied);
+        // Unified Effects also lets Flip and Destruction damage their owner: Scope Own + upper 1 (no vanilla row uses it)
+        bool selfDamage = c.Side == 1 && c.Slot is EffectSlot.Flip or EffectSlot.Destruction && EffectCapabilities.UnifiedEffectsApplied;
         return c.Slot switch {
-            EffectSlot.Attack or EffectSlot.Movement or EffectSlot.Destruction => c.Hi,
+            EffectSlot.Attack or EffectSlot.Movement => c.Hi,
             _ when c.Hi == (int)MathOperation.Set => c.Hi,
-            EffectSlot.Magic or EffectSlot.FullTrap or EffectSlot.LimitedTrap => c.Side == 2 ? (int)MathOperation.Subtract : (int)MathOperation.Add,
+            _ when (enemyApplies || selfDamage) && c.Hi == (int)MathOperation.Subtract => (int)MathOperation.Subtract,
             _ => (int)MathOperation.Add
         };
     }
@@ -184,7 +192,9 @@ public static class EffectParameterInfo
                 return (UpperIsTargetValue(c) ? target : Unknown, new(Role.CardNumber, "Transforms into"));
             case EffectId.AlterLifePoints:
             {
-                bool honoured = c.Slot is EffectSlot.Attack or EffectSlot.Movement or EffectSlot.Destruction || c.Hi == (int)MathOperation.Set;
+                bool honoured = c.Slot is EffectSlot.Attack or EffectSlot.Movement || c.Hi == (int)MathOperation.Set ||
+                                c.Side == 2 && (c.Slot != EffectSlot.Flip || EffectCapabilities.UnifiedEffectsApplied) ||
+                                c.Side == 1 && c.Slot is EffectSlot.Flip or EffectSlot.Destruction && EffectCapabilities.UnifiedEffectsApplied;
                 return (new(honoured ? Role.Operation : Role.IgnoredOperation, "LP operation"),
                     new(Role.Points, c.Mode == SearchMode.PerOpponentCard ? "LP per enemy card" : "LP amount"));
             }
