@@ -105,7 +105,7 @@ public static class EffectTextGenerator
                 {
                     continue;
                 }
-                sections.Add((MonsterSlotHeaders[slot], Describe(effect, (Slot)slot)));
+                sections.Add((MonsterSlotHeaders[slot], Describe(effect, (Slot)slot, false, card.EffectId)));
             }
         }
 
@@ -147,7 +147,7 @@ public static class EffectTextGenerator
         Effect effect = Effects.NonMonsterEffectsList[card.EffectId];
         if (!IsEmpty(effect))
         {
-            sections.Add((header, Describe(effect, slot)));
+            sections.Add((header, Describe(effect, slot, true, card.EffectId)));
         }
     }
 
@@ -294,12 +294,20 @@ public static class EffectTextGenerator
     // type 0x2FD (TerrainChange, both sides, NoUnitTarget), data 0x00010009 (CRUSH, range 1)
     static Effect CrushCardEffect => new Effect(new byte[] { 0xFD, 0x02, 0x00, 0x00, 0x09, 0x00, 0x01, 0x00 });
 
-    static string Describe(Effect effect, Slot slot)
+    // Unified Effects semantics of the entry being described (EffectCapabilities.Describe); default = vanilla
+    static EffectCapabilities.UeSemantics ue = new(false, false, false, false, -1);
+
+    static string Describe(Effect effect, Slot slot, bool isMagic = false, int row = -1)
     {
+        ue = EffectCapabilities.Describe(effect, slot, isMagic, row);
         var c = Ctx.From(effect, slot);
-        string sentence = Sentence(c);
+        // Bridged ids and "resolve as spell" run the spell code, so they read like the spell
+        string sentence = Sentence(ue.Bridged || ue.SpellSemantics ? c with { Slot = Slot.Magic } : c);
+        bool eachStandby = ue.EachStandby;
+        ue = new(false, false, false, false, -1);
 
         string prefix = slot switch {
+            Slot.Nature when eachStandby => "At the start of each of your turns while this card is face-up, ",
             Slot.Nature when !NatureWithOwnTiming.Contains(c.Id) => "While this card is face-up in defense position, ",
             Slot.Flip => "When flipped face-up, ",
             Slot.Destruction => "When destroyed in battle, ",
@@ -394,8 +402,8 @@ public static class EffectTextGenerator
                 return $"Reveals the card type of {t}";
             case EffectId.RevoltOrSteal:
                 return HasTypeFilter(c)
-                    ? $"Takes control of the opposing monster for one turn if it is {Article(KindName(hi))} {KindName(hi)} monster"
-                    : $"Takes control of {t} for one turn";
+                    ? $"Takes control of the opposing monster {StealDuration()} if it is {Article(KindName(hi))} {KindName(hi)} monster"
+                    : $"Takes control of {t} {StealDuration()}";
             case EffectId.MagicalNeutralizingForceField:
                 return "Cancels all spellbind and power increase/decrease effects, and destroys all face-up TRAP Cards";
             case EffectId.SwapAllAttackAndDefense:
@@ -602,7 +610,7 @@ public static class EffectTextGenerator
     static string Target(Ctx c, bool withArea)
     {
         int value = TargetValueInLower(c) ? c.Lo : c.Hi;
-        string noun = ModeNoun(c.Mode, c.Side, value);
+        string noun = ExcludeSelfNoun(ModeNoun(c.Mode, c.Side, value));
 
         bool hiUsedForValue = UpperIsTargetValue(c);
         // Vanilla spell and trap text says "on the Field", monster effect text does not
@@ -615,6 +623,24 @@ public static class EffectTextGenerator
         else if (groupMode && hiUsedForValue)
         {
             noun += " on the Field";
+        }
+        return noun;
+    }
+
+    /// <summary>"Exclude self" override / Destruction bridge: the source is not a target.</summary>
+    static string ExcludeSelfNoun(string noun)
+    {
+        if (!ue.ExcludeSelf)
+        {
+            return noun;
+        }
+        if (noun.StartsWith("all ", StringComparison.Ordinal))
+        {
+            return "all other " + noun.Substring(4);
+        }
+        if (noun.StartsWith("your ", StringComparison.Ordinal))
+        {
+            return "your other " + noun.Substring(5);
         }
         return noun;
     }
@@ -848,6 +874,16 @@ public static class EffectTextGenerator
     static string UntestedNote(int value)
     {
         return value is 0 or 1 ? "" : " (untested value)";
+    }
+
+    /// <summary>Steal duration: vanilla "for one turn"; Unified Effects turn count N or 255 = permanently.</summary>
+    static string StealDuration()
+    {
+        return ue.StealTurns switch {
+            >= 255 => "permanently",
+            >= 2 => $"for {ue.StealTurns} turns",
+            _ => "for one turn"
+        };
     }
 
     static string Turns(int turns)

@@ -188,6 +188,76 @@ public static class EffectCapabilities
     /// Search modes the editor offers for an effect id: any unit selector for ids that search units, the group modes for
     /// group ids, otherwise the modes vanilla uses with that id. Null = not mapped (the editor offers every named mode).
     /// </summary>
+    /// <summary>Scopes (side bits 0x00/0x40/0x80/0xC0) the vanilla tables use with each id, per slot: 0-4 = monster
+    /// Attack/Movement/Nature/Flip/Destruction, 5 = the non-monster table (Session 10 tally of the vanilla ISO).</summary>
+    static readonly Dictionary<(int Slot, int Id), byte[]> vanillaScopes = new Dictionary<(int Slot, int Id), byte[]> {
+        [(0, 0x01)] = new byte[] { 0x80 }, [(0, 0x02)] = new byte[] { 0x00, 0xC0 }, [(0, 0x04)] = new byte[] { 0x80 },
+        [(0, 0x05)] = new byte[] { 0x40 }, [(0, 0x0D)] = new byte[] { 0x40 }, [(0, 0x1B)] = new byte[] { 0x40, 0x80 },
+        [(0, 0x3A)] = new byte[] { 0x80 }, [(0, 0x3F)] = new byte[] { 0x40 }, [(1, 0x02)] = new byte[] { 0x00 },
+        [(1, 0x06)] = new byte[] { 0x40 }, [(1, 0x07)] = new byte[] { 0x40 }, [(1, 0x08)] = new byte[] { 0x40 },
+        [(1, 0x09)] = new byte[] { 0x40 }, [(1, 0x0A)] = new byte[] { 0x40 }, [(1, 0x42)] = new byte[] { 0x40, 0x80 },
+        [(1, 0x4F)] = new byte[] { 0x40 }, [(2, 0x06)] = new byte[] { 0xC0 }, [(2, 0x0B)] = new byte[] { 0x40 },
+        [(2, 0x0C)] = new byte[] { 0x40 }, [(2, 0x0D)] = new byte[] { 0x40 }, [(2, 0x0E)] = new byte[] { 0xC0 },
+        [(2, 0x0F)] = new byte[] { 0xC0 }, [(2, 0x12)] = new byte[] { 0x40, 0xC0 }, [(2, 0x13)] = new byte[] { 0xC0 },
+        [(2, 0x17)] = new byte[] { 0x80, 0xC0 }, [(2, 0x22)] = new byte[] { 0x40 }, [(2, 0x34)] = new byte[] { 0xC0 },
+        [(2, 0x39)] = new byte[] { 0xC0 }, [(2, 0x3B)] = new byte[] { 0xC0 }, [(2, 0x3D)] = new byte[] { 0x40 },
+        [(2, 0x43)] = new byte[] { 0xC0 }, [(2, 0x46)] = new byte[] { 0xC0 }, [(2, 0x47)] = new byte[] { 0xC0 },
+        [(2, 0x4D)] = new byte[] { 0x80 }, [(2, 0x4E)] = new byte[] { 0xC0 }, [(2, 0x52)] = new byte[] { 0xC0 },
+        [(2, 0x53)] = new byte[] { 0xC0 }, [(2, 0x54)] = new byte[] { 0xC0 }, [(2, 0x55)] = new byte[] { 0xC0 },
+        [(2, 0x56)] = new byte[] { 0x80, 0xC0 }, [(2, 0x58)] = new byte[] { 0x80 }, [(3, 0x02)] = new byte[] { 0x00, 0xC0 },
+        [(3, 0x04)] = new byte[] { 0x80, 0xC0 }, [(3, 0x0C)] = new byte[] { 0x40 }, [(3, 0x0D)] = new byte[] { 0x40 },
+        [(3, 0x12)] = new byte[] { 0x40, 0xC0 }, [(3, 0x13)] = new byte[] { 0x80 }, [(3, 0x14)] = new byte[] { 0x40, 0xC0 },
+        [(3, 0x16)] = new byte[] { 0x40 }, [(3, 0x17)] = new byte[] { 0x40, 0x80 }, [(3, 0x18)] = new byte[] { 0x40, 0x80, 0xC0 },
+        [(3, 0x1A)] = new byte[] { 0x40 }, [(3, 0x1E)] = new byte[] { 0x80 }, [(3, 0x1F)] = new byte[] { 0x80 },
+        [(3, 0x23)] = new byte[] { 0xC0 }, [(3, 0x24)] = new byte[] { 0x40, 0x80 }, [(3, 0x25)] = new byte[] { 0x40, 0x80 },
+        [(3, 0x26)] = new byte[] { 0x40 }, [(3, 0x33)] = new byte[] { 0xC0 }, [(3, 0x35)] = new byte[] { 0x40, 0xC0 },
+        [(3, 0x36)] = new byte[] { 0x40, 0x80 }, [(3, 0x37)] = new byte[] { 0xC0 }, [(3, 0x38)] = new byte[] { 0x40 },
+        [(3, 0x3C)] = new byte[] { 0x40 }, [(3, 0x46)] = new byte[] { 0xC0 }, [(3, 0x51)] = new byte[] { 0xC0 },
+        [(3, 0x57)] = new byte[] { 0xC0 }, [(4, 0x02)] = new byte[] { 0xC0 }, [(4, 0x04)] = new byte[] { 0x80, 0xC0 },
+        [(4, 0x0D)] = new byte[] { 0x80 }, [(4, 0x13)] = new byte[] { 0x80, 0xC0 }, [(4, 0x14)] = new byte[] { 0x40 },
+        [(4, 0x17)] = new byte[] { 0x80 }, [(4, 0x1A)] = new byte[] { 0x80 }, [(4, 0x24)] = new byte[] { 0x40 },
+        [(4, 0x26)] = new byte[] { 0x40 }, [(4, 0x38)] = new byte[] { 0x40 }, [(4, 0x3E)] = new byte[] { 0x40 },
+        [(4, 0x41)] = new byte[] { 0x40 }, [(5, 0x00)] = new byte[] { 0x00 }, [(5, 0x02)] = new byte[] { 0xC0 },
+        [(5, 0x04)] = new byte[] { 0x80, 0xC0 }, [(5, 0x0D)] = new byte[] { 0x40, 0x80 }, [(5, 0x0E)] = new byte[] { 0x80 },
+        [(5, 0x11)] = new byte[] { 0x80 }, [(5, 0x12)] = new byte[] { 0xC0 }, [(5, 0x14)] = new byte[] { 0x80, 0xC0 },
+        [(5, 0x17)] = new byte[] { 0xC0 }, [(5, 0x18)] = new byte[] { 0x80, 0xC0 }, [(5, 0x1D)] = new byte[] { 0x80 },
+        [(5, 0x1E)] = new byte[] { 0x80 }, [(5, 0x1F)] = new byte[] { 0x80 }, [(5, 0x20)] = new byte[] { 0xC0 },
+        [(5, 0x21)] = new byte[] { 0xC0 }, [(5, 0x22)] = new byte[] { 0x40 }, [(5, 0x23)] = new byte[] { 0x80 },
+        [(5, 0x24)] = new byte[] { 0x40 }, [(5, 0x25)] = new byte[] { 0x40, 0xC0 }, [(5, 0x26)] = new byte[] { 0x40 },
+        [(5, 0x27)] = new byte[] { 0xC0 }, [(5, 0x28)] = new byte[] { 0xC0 }, [(5, 0x29)] = new byte[] { 0xC0 },
+        [(5, 0x2A)] = new byte[] { 0xC0 }, [(5, 0x2B)] = new byte[] { 0xC0 }, [(5, 0x2C)] = new byte[] { 0x80 },
+        [(5, 0x2D)] = new byte[] { 0x80 }, [(5, 0x2E)] = new byte[] { 0x80 }, [(5, 0x30)] = new byte[] { 0x80 },
+        [(5, 0x31)] = new byte[] { 0x80 }, [(5, 0x32)] = new byte[] { 0x40 }, [(5, 0x36)] = new byte[] { 0x40 },
+        [(5, 0x48)] = new byte[] { 0xC0 }, [(5, 0x49)] = new byte[] { 0x80 }, [(5, 0x4A)] = new byte[] { 0x80 },
+        [(5, 0x4B)] = new byte[] { 0x80 }, [(5, 0x4C)] = new byte[] { 0x80 }, [(5, 0x50)] = new byte[] { 0x80 },
+    };
+
+    /// <summary>Scopes the editor offers for an effect: the ones the vanilla tables use with this id in this slot (most
+    /// handlers ignore the scope or only know those). An id resolved through the spell code (bridged) also gets the
+    /// spell table's scopes. An id never used in the slot: all four. Alter LP (0D) has its own rules in the editor.</summary>
+    public static byte[] OfferedScopes(EffectSlot slot, Effect effect)
+    {
+        byte[] all = { 0x00, 0x40, 0x80, 0xC0 };
+        int key = slot <= EffectSlot.Destruction ? (int)slot : 5;
+        int id = (byte)effect.EffectId;
+        var offered = new HashSet<byte>();
+        if (vanillaScopes.TryGetValue((key, id), out byte[]? own))
+        {
+            offered.UnionWith(own);
+        }
+        EffectContext? context = slot switch {
+            EffectSlot.Nature => EffectContext.MonsterNature,
+            EffectSlot.Flip => EffectContext.MonsterFlip,
+            EffectSlot.Destruction => EffectContext.MonsterDestruction,
+            _ => null
+        };
+        if (context is { } ctx && IsBridged(ctx, effect) && vanillaScopes.TryGetValue((5, id), out byte[]? spell))
+        {
+            offered.UnionWith(spell);
+        }
+        return offered.Count == 0 ? all : offered.OrderBy(b => b).ToArray();
+    }
+
     public static byte[]? OfferedSearchModes(EffectId id)
     {
         if (unitTargetIds.Contains(id))
@@ -199,6 +269,38 @@ public static class EffectCapabilities
             return groupModes;
         }
         return vanillaModes.TryGetValue(id, out byte[]? modes) ? modes : null;
+    }
+
+    /// <summary>What Unified Effects changes about one effect entry, for the editor notes and the text generator.
+    /// All false / -1 when the patch is not applied, so vanilla text stays the same.</summary>
+    public readonly record struct UeSemantics(bool Bridged, bool EachStandby, bool ExcludeSelf, bool SpellSemantics, int StealTurns);
+
+    /// <summary>Monster entry: slot 0-4 of monster effect row <paramref name="row"/>. Magic entry: <paramref name="isMagic"/>
+    /// with the non-monster row (slot ignored).</summary>
+    public static UeSemantics Describe(Effect effect, EffectSlot slot, bool isMagic, int row)
+    {
+        if (!UnifiedEffectsApplied || effect.EffectId == (EffectId)0xFF)
+        {
+            return new UeSemantics(false, false, false, false, -1);
+        }
+        EffectOverrideEntry? entry = row is >= 0 and < 256 ? EffectOverrides.Find(isMagic, row, isMagic ? 0 : (int)slot) : null;
+        EffectContext? context = isMagic ? null : slot switch {
+            EffectSlot.Nature => EffectContext.MonsterNature,
+            EffectSlot.Flip => EffectContext.MonsterFlip,
+            EffectSlot.Destruction => EffectContext.MonsterDestruction,
+            _ => null
+        };
+        bool bridged = context is { } ctx && IsBridged(ctx, effect);
+        bool eachStandby = !isMagic && slot == EffectSlot.Nature &&
+                           (bridged || EffectOverrides.IsNatureStatusId(effect.EffectId) && entry?.Class == 1);
+        bool battleRelative = (byte)effect.SearchMode is 0x1A or 0x3D;
+        bool spell = !isMagic && slot == EffectSlot.Flip && entry is { SpellSemantics: true } &&
+                     EffectOverrides.IsSpellSemanticsId(effect.EffectId) && !battleRelative;
+        // The Destruction bridge always leaves the dying monster out (forced self-exclusion)
+        bool excludeSelf = entry is { ExcludeSelf: true } || !isMagic && slot == EffectSlot.Destruction && bridged;
+        int stealTurns = effect.EffectId == EffectId.RevoltOrSteal && (isMagic || slot is EffectSlot.Flip or EffectSlot.Destruction)
+            ? effect.EffectDataLower & 0xFF : -1;
+        return new UeSemantics(bridged, eachStandby, excludeSelf, spell, stealTurns);
     }
 
     public static bool IsBridged(EffectContext context, Effect effect)

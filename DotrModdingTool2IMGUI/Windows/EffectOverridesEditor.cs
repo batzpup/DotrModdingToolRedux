@@ -33,10 +33,17 @@ public static class EffectOverridesEditor
     const int DestructionSlot = 4;
     const int StealPermanent = 255;
 
-    /// <summary>Steal turns live in the Extra Data lower value's low byte; only the Destruction bridge reads it (UE_StealTurns).</summary>
+    /// <summary>Steal turns live in the Extra Data lower value's low byte (UE_StealTurns). Read for every steal: Flip
+    /// (native and bridged), Destruction and spells (Ta_Do_Magic). Not offered on Nature (user: not needed).</summary>
     public static bool HasStealTurns(int slot, Effect effect)
     {
-        return EffectCapabilities.UnifiedEffectsApplied && slot == DestructionSlot && effect.EffectId == EffectId.RevoltOrSteal;
+        return EffectCapabilities.UnifiedEffectsApplied && slot is DestructionSlot or FlipSlot && effect.EffectId == EffectId.RevoltOrSteal;
+    }
+
+    /// <summary>Steal turns on a magic/trap table row (spells resolve through Ta_Do_Magic).</summary>
+    public static bool HasMagicStealTurns(Effect effect)
+    {
+        return EffectCapabilities.UnifiedEffectsApplied && effect.EffectId == EffectId.RevoltOrSteal;
     }
 
     /// <summary>Steal turn count: 0/1 = vanilla (back at the next Standby), N = N of the stealer's turns, 255 = permanent.

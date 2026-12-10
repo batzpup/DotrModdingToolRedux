@@ -954,6 +954,75 @@ class CardEditorWindow : IImGuiWindow
         scrollToIndex = next;
     }
 
+    // Stale card text after an effect row edit: the row being viewed, its last seen state, and the cards to offer
+    (bool IsMagic, int Row)? regenRow;
+    string regenSignature = "";
+    List<int> regenCards = new List<int>();
+
+    static string EffectRowSignature(bool isMagic, int row)
+    {
+        IEnumerable<Effect> effects = isMagic
+            ? new[] { Effects.NonMonsterEffectsList[row] }
+            : Effects.MonsterEffectsList[row].Effects;
+        string bytes = string.Concat(effects.Select(e => Convert.ToHexString(e.Bytes)));
+        string overrides = string.Join(";", EffectOverrides.Entries.Where(e => e.IsMagic == isMagic && e.Row == row)
+            .Select(e => $"{e.Slot},{e.Animation},{e.SpellSemantics},{e.ExcludeSelf},{e.Class}"));
+        return $"{EffectCapabilities.UnifiedEffectsApplied}|{bytes}|{overrides}";
+    }
+
+    /// <summary>After an edit to the effect row on screen (values, steal turns, overrides), offers to regenerate the text
+    /// of the cards that use the row and whose text no longer matches. Cards marked Exclude from Generate All are skipped.
+    /// Undo Generate All undoes it.</summary>
+    void DrawRegenerateOffer(bool isMagic, int row)
+    {
+        if (row < 0 || row >= (isMagic ? Effects.NonMonsterEffectsList.Count : Effects.MonsterEffectsList.Count))
+        {
+            return;
+        }
+        string signature = EffectRowSignature(isMagic, row);
+        if (regenRow != (isMagic, row))
+        {
+            regenRow = (isMagic, row);
+            regenSignature = signature;
+            regenCards.Clear();
+        }
+        else if (signature != regenSignature)
+        {
+            regenSignature = signature;
+            regenCards = Enumerable.Range(0, CardConstant.List.Count)
+                .Where(i => CardConstant.List[i].CardKind.isMonster() != isMagic && CardConstant.List[i].EffectId == row
+                            && !AutoGenExcluder.IsExcluded(i)
+                            && StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + i] != EffectTextGenerator.Generate(i))
+                .ToList();
+        }
+        if (regenCards.Count == 0)
+        {
+            return;
+        }
+        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
+        ImGui.TextWrapped($"{regenCards.Count} {(regenCards.Count == 1 ? "card uses" : "cards use")} this effect row and the text no longer matches: " +
+                          string.Join(", ", regenCards.Take(5).Select(i => Card.cardNameList[i].Edited)) + (regenCards.Count > 5 ? ", ..." : ""));
+        ImGui.PopStyleColor();
+        if (ImGui.Button("Regenerate their text##RegenRow"))
+        {
+            var previous = new Dictionary<int, string>();
+            foreach (int index in regenCards)
+            {
+                int stringIndex = StringEditor.CardEffectTextOffsetStart + index;
+                previous[index] = StringEditor.StringTable[stringIndex];
+                StringEditor.StringTable[stringIndex] = EffectTextGenerator.Generate(index);
+            }
+            allTextBeforeGenerate = previous;
+            textBeforeGenerate = null;
+            regenCards.Clear();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Keep the text##RegenRowDismiss"))
+        {
+            regenCards.Clear();
+        }
+    }
+
     void GenerateAllCardText()
     {
         var previous = new Dictionary<int, string>();
@@ -1324,6 +1393,7 @@ class CardEditorWindow : IImGuiWindow
                     }
                 }
                 EffectOverridesEditor.DrawMonsterOverrides(monsterEffectTableEditorIndex);
+                DrawRegenerateOffer(false, monsterEffectTableEditorIndex);
                 ImGui.EndTabItem();
             }
 
@@ -1434,6 +1504,11 @@ class CardEditorWindow : IImGuiWindow
                                 }
                                 ImGui.SameLine();
                                 EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Lower);
+                                if (EffectOverridesEditor.HasMagicStealTurns(editedEffect) &&
+                                    EffectOverridesEditor.DrawStealTurns("Magic", editedEffect))
+                                {
+                                    currentMagicEffectDataLower = editedEffect.EffectDataLower;
+                                }
                                 break;
                             }
                         }
@@ -1442,6 +1517,7 @@ class CardEditorWindow : IImGuiWindow
                     ImGui.EndTable();
                 }
                 EffectOverridesEditor.DrawMagicOverrides(magicEffectTableEditorIndex);
+                DrawRegenerateOffer(true, magicEffectTableEditorIndex);
                 ImGui.EndTabItem();
             }
             if (!allowEffectEditing)
@@ -1748,7 +1824,9 @@ class CardEditorWindow : IImGuiWindow
         int current = scope;
         bool lp = effect.EffectId == EffectId.AlterLifePoints;
         // Alter LP: Scope picks heal (Own) or damage (Enemy); None and Both make the game do nothing (verified, Session 9)
-        bool Blocked(int value) => lp && value is 0x00 or 0xC0;
+        // Other ids: only the scopes the game uses with the id in this slot (EffectCapabilities.OfferedScopes)
+        byte[] offeredScopes = EffectCapabilities.OfferedScopes(slot, effect);
+        bool Blocked(int value) => lp ? value is 0x00 or 0xC0 : !offeredScopes.Contains((byte)value);
         bool empty = effect.Bytes[1] == 0xFF;
         string preview = empty ? EffectOverridesEditor.NoneLabel : ScopeChoices.FirstOrDefault(c => c.Value == current).Name ?? $"0x{scope:X2}";
         if (!empty && Blocked(scope))
@@ -1770,7 +1848,8 @@ class CardEditorWindow : IImGuiWindow
         }
         if (Blocked(scope) && ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Alter LP does nothing with this scope. It stays until you pick another one.");
+            ImGui.SetTooltip(lp ? "Alter LP does nothing with this scope. It stays until you pick another one."
+                : "The game does not use this scope with this effect here. It stays until you pick another one.");
         }
         if (lp && slot != EffectSlot.Flip) // user: the Flip note is not needed
         {

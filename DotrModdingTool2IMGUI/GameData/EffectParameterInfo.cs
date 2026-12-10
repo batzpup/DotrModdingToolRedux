@@ -178,8 +178,11 @@ public static class EffectParameterInfo
             case EffectId.TerrainChange:
                 return (new(Role.TerrainRadius, "Terrain radius"), new(Role.TerrainType, "Terrain type"));
             case EffectId.Destruction:
-            case EffectId.RevoltOrSteal:
                 return (c.Mode == SearchMode.BattlingOpponent ? new(Role.MonsterTypeFilter, "Monster type filter") : target, lo);
+            case EffectId.RevoltOrSteal:
+                return (c.Mode == SearchMode.BattlingOpponent ? new(Role.MonsterTypeFilter, "Monster type filter") : target,
+                    EffectCapabilities.UnifiedEffectsApplied && c.Slot is EffectSlot.Flip or EffectSlot.Destruction or EffectSlot.Magic
+                        ? new(Role.Count, "Steal turns (low byte)") : lo);
             case EffectId.IncreasedMovement:
                 return c.Mode == SearchMode.Self ? (Unknown, new(Role.Count, "Spaces per move")) : (target, new(Role.Count, "Movement bonus (spaces)"));
             case EffectId.TransformOnLab:
