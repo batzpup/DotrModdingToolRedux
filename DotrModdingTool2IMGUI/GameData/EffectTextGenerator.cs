@@ -379,7 +379,7 @@ public static class EffectTextGenerator
                 // Nature effects reapply every turn, so their duration does not matter
                 return c.Slot == Slot.Nature ? $"Spellbinds {t}" : $"Spellbinds {t} {Turns(lo)}";
             case EffectId.Flip:
-                return $"Flips {t} face-{(lo == 0 ? "down" : "up")}";
+                return $"Flips {t} face-{(lo == 0 ? "down" : "up")}{UntestedNote(lo)}";
             case EffectId.SetSummoningPower:
                 return $"Sets {Owner(c.Side)} Summoning Power to {(lo >= 12 ? "the maximum" : lo.ToString())}";
             case EffectId.BonusVsMonsterType:
@@ -399,7 +399,7 @@ public static class EffectTextGenerator
             case EffectId.BuffDP:
                 return $"Increases the DEF of {t} by {lo} points";
             case EffectId.ShiftPosition:
-                return $"Shifts {t} to {(lo == 0 ? "attack" : "defense")} position";
+                return $"Shifts {t} to {(lo == 0 ? "attack" : "defense")} position{UntestedNote(lo)}";
             case EffectId.ReturnToDeck:
                 return $"Returns {t} to the deck, which is then reshuffled";
             case EffectId.Teleport:
@@ -839,6 +839,12 @@ public static class EffectTextGenerator
     #endregion
 
     #region Helpers
+
+    /// <summary>Vanilla data only uses 0 and 1 for on/off values, the game's handling of others is unconfirmed</summary>
+    static string UntestedNote(int value)
+    {
+        return value is 0 or 1 ? "" : " (untested value)";
+    }
 
     static string Turns(int turns)
     {

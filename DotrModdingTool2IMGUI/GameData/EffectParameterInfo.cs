@@ -370,12 +370,12 @@ public static class EffectParameterInfo
             Role.Face => value switch {
                 0 => "face-down",
                 1 => "face-up",
-                _ => "not a vanilla value"
+                _ => "untested value"
             },
             Role.Position => value switch {
                 0 => "attack",
                 1 => "defense",
-                _ => "not a vanilla value"
+                _ => "untested value"
             },
             Role.SummoningPower => value >= 12 ? "maximum" : "",
             _ => ""
