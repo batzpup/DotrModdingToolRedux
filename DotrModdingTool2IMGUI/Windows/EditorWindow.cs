@@ -1126,6 +1126,7 @@ public class EditorWindow
 
         dataAccess.SaveEffectData(Effects.MonsterEffectBytes, Effects.MagicEffectBytes);
         dataAccess.SaveRitualData();
+        dataAccess.SaveEffectOverrides();
         _fusionEditorWindow.SaveFusionChanges();
         UserSettings.SaveSettings();
 
@@ -1222,6 +1223,7 @@ public class EditorWindow
         dataAccess.LoadCardDeckLeaderAbilities();
         dataAccess.LoadEffectData();
         dataAccess.LoadRitualData();
+        dataAccess.LoadEffectOverrides();
         dataAccess.LoadLeaderThresholdData();
         dataAccess.LoadFusionData();
         dataAccess.LoadEnchantData();

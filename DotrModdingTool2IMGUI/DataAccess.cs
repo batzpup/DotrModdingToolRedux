@@ -1,5 +1,6 @@
 ﻿using System.Collections;
 using System.Diagnostics;
+using GameplayPatches;
 using System.Security.Cryptography;
 using DiscUtils.Iso9660;
 namespace DotrModdingTool2IMGUI;
@@ -739,6 +740,26 @@ public class DataAccess
         }
         ApplyPatch(RitualSacrificeFunctionOffset, RitualData.TableLookupCode);
         ApplyPatch(RitualSacrificeTableOffset, tableBytes);
+    }
+
+    public void LoadEffectOverrides()
+    {
+        if (!SlusExtension.IsInstalled())
+        {
+            EffectOverrides.Entries = new List<EffectOverrideEntry>();
+            return;
+        }
+        EffectOverrides.LoadFromBytes(ReadBytes(SlusExtension.RamToIso(EffectOverrides.RamAddress), EffectOverrides.ByteSize));
+    }
+
+    public void SaveEffectOverrides()
+    {
+        if (!EffectCapabilities.UnifiedEffectsApplied || !SlusExtension.IsInstalled())
+        {
+            return;
+        }
+        EffectOverrides.Prune();
+        ApplyPatch(SlusExtension.RamToIso(EffectOverrides.RamAddress), EffectOverrides.ToBytes());
     }
 
     public bool CheckIfPatchApplied(int offset, byte[] patch)

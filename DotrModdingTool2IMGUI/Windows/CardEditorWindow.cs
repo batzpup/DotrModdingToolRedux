@@ -1107,7 +1107,9 @@ class CardEditorWindow : IImGuiWindow
                             {
                                 case 0:
                                     ImGui.Text($"{Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].effectName}");
-                                    if (ImGui.InputInt($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex]))
+                                    if (verticalHeaderIndex == (int)MonsterEffects.MonsterEffectType.Flip && EffectCapabilities.UnifiedEffectsApplied
+                                        ? EffectOverridesEditor.DrawFlipIdCombo($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex])
+                                        : ImGui.InputInt($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex]))
                                     {
                                         int value = currentMonsterEffectId[verticalHeaderIndex];
                                         int wrappedValue = ((value - 1) % 88 + 88) % 88 + 1;
@@ -1181,6 +1183,7 @@ class CardEditorWindow : IImGuiWindow
                         ImGui.EndTable();
                     }
                 }
+                EffectOverridesEditor.DrawMonsterOverrides(monsterEffectTableEditorIndex);
                 ImGui.EndTabItem();
             }
 
@@ -1308,6 +1311,7 @@ class CardEditorWindow : IImGuiWindow
 
                     ImGui.EndTable();
                 }
+                EffectOverridesEditor.DrawMagicOverrides(magicEffectTableEditorIndex);
                 ImGui.EndTabItem();
             }
             if (!allowEffectEditing)
