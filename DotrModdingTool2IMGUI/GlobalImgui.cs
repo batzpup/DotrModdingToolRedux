@@ -7,6 +7,25 @@ public class GlobalImgui
 {
     public static Vector4 defaultColor = new GuiColour(20, 20, 20, 240).value;
 
+    /// <summary>
+    /// Colour picker for backgrounds that default to fully transparent. Picking a colour while
+    /// alpha is 0 would change nothing on screen, so alpha is raised to opaque in that case.
+    /// </summary>
+    public static bool BackgroundColourEdit(string label, ref Vector4 colour)
+    {
+        Vector4 before = colour;
+        if (!ImGui.ColorEdit4(label, ref colour, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs))
+        {
+            return false;
+        }
+        bool rgbChanged = colour.X != before.X || colour.Y != before.Y || colour.Z != before.Z;
+        if (rgbChanged && colour.W == 0 && before.W == 0)
+        {
+            colour.W = 1;
+        }
+        return true;
+    }
+
     public static void RenderTooltipCardImage(string cardName)
     {
         if (!UserSettings.ToggleImageTooltips)

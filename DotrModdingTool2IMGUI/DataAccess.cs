@@ -402,6 +402,7 @@ public class DataAccess
     {
 
         currentIsoPath = filePath;
+        AutoGenExcluder.Load(filePath);
 
         lock (FileStreamLock)
         {

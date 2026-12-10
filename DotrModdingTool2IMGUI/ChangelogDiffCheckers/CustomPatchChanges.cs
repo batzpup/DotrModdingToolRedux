@@ -29,6 +29,9 @@ public class CustomPatchSnapshot
     public bool bMakoHeavyStorm;
     public bool bStopPegasusFusion;
     public bool bDmkFixRevive;
+    public bool bFixChangeOfHeartTarget;
+    public bool bFixYugiBrainControl;
+    public bool bFixReviveSelection;
     public bool bDontReviveEquips;
     public bool bGiveJoeyReviveMission;
     public bool bYugiRaigeki;
@@ -85,6 +88,9 @@ public class CustomPatchSnapshot
         bMakoHeavyStorm = patches.bMakoHeavyStorm;
         bStopPegasusFusion = patches.bStopPegasusFusion;
         bDmkFixRevive = patches.bDmkFixRevive;
+        bFixChangeOfHeartTarget = patches.bFixChangeOfHeartTarget;
+        bFixYugiBrainControl = patches.bFixYugiBrainControl;
+        bFixReviveSelection = patches.bFixReviveSelection;
         bDontReviveEquips = patches.bDontReviveEquips;
         bGiveJoeyReviveMission = patches.bGiveJoeyReviveMission;
         bYugiRaigeki = patches.bYugiRaigeki;
@@ -189,6 +195,9 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
         ChangelogManager.Check("  Mako Heavy Storm", oldSnapshot.bMakoHeavyStorm, currentSnapshot.bMakoHeavyStorm, AiDiffs);
         ChangelogManager.Check("  Stop Pegasus Fusion", oldSnapshot.bStopPegasusFusion, currentSnapshot.bStopPegasusFusion, AiDiffs);
         ChangelogManager.Check("  DMK Fix Revive", oldSnapshot.bDmkFixRevive, currentSnapshot.bDmkFixRevive, AiDiffs);
+        ChangelogManager.Check("  Fix Change of Heart Target", oldSnapshot.bFixChangeOfHeartTarget, currentSnapshot.bFixChangeOfHeartTarget, AiDiffs);
+        ChangelogManager.Check("  Fix Yugi Brain Control", oldSnapshot.bFixYugiBrainControl, currentSnapshot.bFixYugiBrainControl, AiDiffs);
+        ChangelogManager.Check("  Fix Revive Selection", oldSnapshot.bFixReviveSelection, currentSnapshot.bFixReviveSelection, AiDiffs);
         ChangelogManager.Check("  Don't Revive Equips", oldSnapshot.bDontReviveEquips, currentSnapshot.bDontReviveEquips, AiDiffs);
         ChangelogManager.Check("  Give Joey Revive Mission", oldSnapshot.bGiveJoeyReviveMission, currentSnapshot.bGiveJoeyReviveMission, AiDiffs);
         ChangelogManager.Check("  Yugi Raigeki", oldSnapshot.bYugiRaigeki, currentSnapshot.bYugiRaigeki, AiDiffs);

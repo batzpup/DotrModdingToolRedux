@@ -225,7 +225,7 @@ public static class EffectTextGenerator
                 EnchantScore.Sword_Of_Dragon_Soul => "WARRIOR monsters automatically destroy DRAGON monsters in battle, and enemy attack effects are ineffective",
                 EnchantScore.Enchanted_Javelin => "FAIRY monsters automatically destroy FIEND monsters in battle, and enemy attack effects are ineffective",
                 EnchantScore.Anti_Magic_Fragrance => "PLANT monsters automatically destroy SPELLCASTER monsters in battle, and enemy attack effects are ineffective",
-                EnchantScore.Crush_Card => "Strengthens monsters with ATK of 1000 or less. When they are destroyed in battle, adjacent spaces become CRUSH terrain",
+                EnchantScore.Crush_Card => "Strengthens monsters with ATK of 1000 or less. " + Describe(CrushCardEffect, Slot.Destruction),
                 _ => $"Special power up effect {score}"
             }
         };
@@ -289,6 +289,10 @@ public static class EffectTextGenerator
     #endregion
 
     #region Effect sentences
+
+    // Enchant (0x248460) writes this into the equipped monster's destruction slot for Crush Card:
+    // type 0x2FD (TerrainChange, both sides, NoUnitTarget), data 0x00010009 (CRUSH, range 1)
+    static Effect CrushCardEffect => new Effect(new byte[] { 0xFD, 0x02, 0x00, 0x00, 0x09, 0x00, 0x01, 0x00 });
 
     static string Describe(Effect effect, Slot slot)
     {

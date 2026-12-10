@@ -37,7 +37,7 @@ public static class EffectParameterInfo
         Unknown,
         Unused,
         Area,
-        TerrainArea,
+        TerrainRadius,
         Destination,
         Points,
         Turns,
@@ -46,7 +46,7 @@ public static class EffectParameterInfo
         MonsterType,
         MonsterTypeFilter,
         Attribute,
-        Terrain,
+        TerrainType,
         Operation,
         AddOrSubtract,
         IgnoredOperation,
@@ -168,7 +168,7 @@ public static class EffectParameterInfo
             case EffectId.MoveAllCardsTowardsMe:
                 return (target, lo);
             case EffectId.TerrainChange:
-                return (new(Role.TerrainArea, "Terrain area"), new(Role.Terrain, "Terrain"));
+                return (new(Role.TerrainRadius, "Terrain radius"), new(Role.TerrainType, "Terrain type"));
             case EffectId.Destruction:
             case EffectId.RevoltOrSteal:
                 return (c.Mode == SearchMode.BattlingOpponent ? new(Role.MonsterTypeFilter, "Monster type filter") : target, lo);
@@ -342,7 +342,7 @@ public static class EffectParameterInfo
             Role.Area when c.Id == EffectId.Destruction && c.Slot == EffectSlot.Magic
                 && value is not (0 or (int)SearchArea.SameRowOrColumn or (int)SearchArea.TenRandomSpots) => "fizzles: spells only accept 0, 18 or 19",
             Role.Area => AreaName(value),
-            Role.TerrainArea => value switch {
+            Role.TerrainRadius => value switch {
                 0 when c.Slot == EffectSlot.Movement => "each space entered",
                 0 => "occupied space",
                 >= 1 and <= 15 => $"range {value}",
@@ -359,7 +359,7 @@ public static class EffectParameterInfo
             Role.MonsterType => KindName(value),
             Role.MonsterTypeFilter => value == 0 ? "any type" : KindName(value),
             Role.Attribute => AttributeName(value),
-            Role.Terrain => TerrainName(value),
+            Role.TerrainType => TerrainName(value),
             Role.Operation => Enum.IsDefined(typeof(MathOperation), value) ? ((MathOperation)value).ToString() : "no effect",
             Role.AddOrSubtract => value switch {
                 (int)MathOperation.Add => nameof(MathOperation.Add),

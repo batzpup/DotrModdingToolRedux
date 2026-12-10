@@ -149,6 +149,9 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bMakoHeavyStorm;
     [JsonInclude] public bool bStopPegasusFusion;
     [JsonInclude] public bool bDmkFixRevive;
+    [JsonInclude] public bool bFixChangeOfHeartTarget;
+    [JsonInclude] public bool bFixYugiBrainControl;
+    [JsonInclude] public bool bFixReviveSelection;
     [JsonInclude] public bool bDontReviveEquips;
     [JsonInclude] public bool bGiveJoeyReviveMission;
     [JsonInclude] public bool bYugiRaigeki;
@@ -574,7 +577,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Requires Fast Intro");
         }
-        if (ImGui.ColorEdit4("Table Background", ref tableBgColour, ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs))
+        if (GlobalImgui.BackgroundColourEdit("Table Background", ref tableBgColour))
         {
             UserSettings.CustomSlotTableBgColour = tableBgColour;
         }
@@ -911,13 +914,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         // General AI patches which affect both Campaign and Custom
         // Base AI mechanics
         
-        ImGui.Checkbox("[General / Fast] Remove AI double tap", ref bAiDoubleTap);
+        ImGui.Checkbox("[AI / Fast] Remove AI double tap", ref bAiDoubleTap);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("AI no longer wastes time selecting cards it does not intend to Move");
         }
         
-        ImGui.Checkbox("[General] Correctly calculate Max Attack", ref bFixGetMaxApList);
+        ImGui.Checkbox("[AI] Correctly calculate Max Attack", ref bFixGetMaxApList);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Several bug fixes that caused garbage data to be calculated");
@@ -925,13 +928,13 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // Card interaction
         
-        ImGui.Checkbox("[General / Fast] Stop AI from reviving Equips", ref bDontReviveEquips);
+        ImGui.Checkbox("[AI / Fast] Stop AI from reviving Equips", ref bDontReviveEquips);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Because the AI does not use equips on the board properly");
         }
         
-        ImGui.Checkbox("[General] Fix Dark Hole Usage", ref bFixDarkHole);
+        ImGui.Checkbox("[AI] Fix Dark Hole Usage", ref bFixDarkHole);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes bug that defaults its usage to true");
@@ -939,16 +942,34 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // DMK fixes
         
-        ImGui.Checkbox("[General] DMK Revive Graveyard fix", ref bDmkFixRevive);
+        ImGui.Checkbox("[AI] DMK Revive Graveyard fix", ref bDmkFixRevive);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes an issue where DMK could only Revive from one Graveyard");
+        }
+
+        ImGui.Checkbox("[AI] Fix AI Change of Heart target", ref bFixChangeOfHeartTarget);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes Red side AI (Pegasus, Yugi, DMK) always taking the last enemy unit with Change of Heart instead of the one it chose");
+        }
+
+        ImGui.Checkbox("[AI] Fix Yugi Brain Control", ref bFixYugiBrainControl);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes Yugi never activating a set Brain Control");
+        }
+
+        ImGui.Checkbox("[AI] Fix AI Revive selection in large Graveyards", ref bFixReviveSelection);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes AI reviving the wrong card when its target is 16th or later in the Graveyard list (all AIs)");
         }
         
         // Custom Campaign patches for specific AI
         // AI fixes for Yorkists
         
-        ImGui.Checkbox("[Campaign] Stop Pegasus from fusing", ref bStopPegasusFusion);
+        ImGui.Checkbox("[AI] Stop Pegasus from fusing", ref bStopPegasusFusion);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Pegasus often fuses away strong Effect or TOON monsters");
@@ -956,27 +977,27 @@ public class GameplayPatchesWindow : IImGuiWindow
         
         // AI fixes for Lancastrians, in order
         
-        ImGui.Checkbox("[Campaign] Make Tea use Insect Imitation", ref bTeaInsectImitation);
+        ImGui.Checkbox("[AI] Make Tea use Insect Imitation", ref bTeaInsectImitation);
         
-        ImGui.Checkbox("[Campaign] Improved Mai Feather Duster Usage", ref bMaiFeatherDuster);
+        ImGui.Checkbox("[AI] Improved Mai Feather Duster Usage", ref bMaiFeatherDuster);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Will use HFD if it can destroy an opponent Spell and only destroys 2 or less of her cards");
         }
         
-        ImGui.Checkbox("[Campaign] Heavy Storm Mako rework", ref bMakoHeavyStorm);
+        ImGui.Checkbox("[AI] Heavy Storm Mako rework", ref bMakoHeavyStorm);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Will use Heavy Storm when the player has more Spells than Mako");
         }
         
-        ImGui.Checkbox("[Campaign / Fast] Give Joey Revive Mission for Copycat", ref bGiveJoeyReviveMission);
+        ImGui.Checkbox("[AI / Fast] Give Joey Revive Mission for Copycat", ref bGiveJoeyReviveMission);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes a bug that stopped Joey from interacting with Copycat");
         }
         
-        ImGui.Checkbox("[Campaign] Fix Yugi Raigeki use", ref bYugiRaigeki);
+        ImGui.Checkbox("[AI] Fix Yugi Raigeki use", ref bYugiRaigeki);
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Fixes a bug where Yugi swaps the comparison of cards when checking for Raigeki");
@@ -1160,6 +1181,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         bMakoHeavyStorm = new AiFixMakoHeavyStorm().IsApplied();
         bStopPegasusFusion = new AiPegasusNoFusions().IsApplied();
         bDmkFixRevive = new AiDMKFixRevive().IsApplied();
+        bFixChangeOfHeartTarget = new AiRevoltFix().IsApplied();
+        bFixYugiBrainControl = new AiFixYugiBrainControl().IsApplied();
+        bFixReviveSelection = new AiFixReviveSelection().IsApplied();
         bDontReviveEquips = new AiVanillaNoReviveEquips().IsApplied();
         bGiveJoeyReviveMission = new AiGiveJoeyReviveMission().IsApplied();
         bYugiRaigeki = new AiFixYugiRaigeki().IsApplied();
@@ -1550,6 +1574,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AiFixGetMaxApAndCtlList().ApplyOrRemove(bFixGetMaxApList);
         new AiFixMakoHeavyStorm().ApplyOrRemove(bMakoHeavyStorm);
         new AiDMKFixRevive().ApplyOrRemove(bDmkFixRevive);
+        new AiRevoltFix().ApplyOrRemove(bFixChangeOfHeartTarget);
+        new AiFixYugiBrainControl().ApplyOrRemove(bFixYugiBrainControl);
+        new AiFixReviveSelection().ApplyOrRemove(bFixReviveSelection);
         new AiPegasusNoFusions().ApplyOrRemove(bStopPegasusFusion);
         new AiVanillaNoReviveEquips().ApplyOrRemove(bDontReviveEquips);
         new AiGiveJoeyReviveMission().ApplyOrRemove(bGiveJoeyReviveMission);
@@ -2254,6 +2281,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bMakoHeavyStorm", out e)) bMakoHeavyStorm = e.GetBoolean();
         if (root.TryGetProperty("bStopPegasusFusion", out e)) bStopPegasusFusion = e.GetBoolean();
         if (root.TryGetProperty("bDmkFixRevive", out e)) bDmkFixRevive = e.GetBoolean();
+        if (root.TryGetProperty("bFixChangeOfHeartTarget", out e)) bFixChangeOfHeartTarget = e.GetBoolean();
+        if (root.TryGetProperty("bFixYugiBrainControl", out e)) bFixYugiBrainControl = e.GetBoolean();
+        if (root.TryGetProperty("bFixReviveSelection", out e)) bFixReviveSelection = e.GetBoolean();
         if (root.TryGetProperty("bDontReviveEquips", out e)) bDontReviveEquips = e.GetBoolean();
         if (root.TryGetProperty("bGiveJoeyReviveMission", out e)) bGiveJoeyReviveMission = e.GetBoolean();
         if (root.TryGetProperty("bYugiRaigeki", out e)) bYugiRaigeki = e.GetBoolean();
