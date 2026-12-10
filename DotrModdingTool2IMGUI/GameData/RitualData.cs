@@ -14,8 +14,8 @@ public class RitualData
     public static readonly Dictionary<SearchMode, string> SacrificeSearchModes = new() {
         { SearchMode.CardNumberMatchesExtraData, "Specific Card" },
         { SearchMode.Monsters, "Any Monster" },
-        { SearchMode.CardWithWorstStats, "Weakest Monster (once per ritual)" },
-        { SearchMode.CardWithBestStats, "Strongest Monster (once per ritual)" },
+        { SearchMode.LowestAttackMonster, "Weakest Monster (once per ritual)" },
+        { SearchMode.HighestAttackMonster, "Strongest Monster (once per ritual)" },
         { SearchMode.Dragon, "Dragon" },
         { SearchMode.Spellcaster, "Spellcaster" },
         { SearchMode.Zombie, "Zombie" },
@@ -45,7 +45,7 @@ public class RitualData
         { SearchMode.WindAttributeMonsters, "Wind Monster" },
         { SearchMode.MonstersWithAttackGreaterOrEqual, "Monster with AP >= Value" },
         { SearchMode.MonstersWithAttackLessOrEqual, "Monster with AP <= Value" },
-        { SearchMode.DragonsWithAttackGreaterOrEqual, "Dragon with AP <= Value" },
+        { SearchMode.DragonsWithAttackLessOrEqual, "Dragon with AP <= Value" },
         { SearchMode.MonstersWithDefenseGreaterOrEqual, "Monster with DP >= Value" },
         { SearchMode.MonstersWithDefenseLessOrEqual, "Monster with DP <= Value" },
     };
@@ -121,13 +121,13 @@ public class RitualData
 
     public static bool IsSingleUse(SearchMode searchMode)
     {
-        return searchMode == SearchMode.CardWithWorstStats || searchMode == SearchMode.CardWithBestStats;
+        return searchMode == SearchMode.LowestAttackMonster || searchMode == SearchMode.HighestAttackMonster;
     }
 
     public static bool UsesValue(SearchMode searchMode)
     {
         return searchMode == SearchMode.MonstersWithAttackGreaterOrEqual || searchMode == SearchMode.MonstersWithAttackLessOrEqual ||
-               searchMode == SearchMode.DragonsWithAttackGreaterOrEqual || searchMode == SearchMode.MonstersWithDefenseGreaterOrEqual ||
+               searchMode == SearchMode.DragonsWithAttackLessOrEqual || searchMode == SearchMode.MonstersWithDefenseGreaterOrEqual ||
                searchMode == SearchMode.MonstersWithDefenseLessOrEqual;
     }
 
