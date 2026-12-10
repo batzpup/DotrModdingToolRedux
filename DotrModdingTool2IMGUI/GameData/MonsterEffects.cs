@@ -647,7 +647,7 @@ public enum EffectId : byte
     MagicalNeutralizingForceField = 0x20,
     SwapAllAttackAndDefense = 0x21,
     BuffDP = 0x22,
-    ShiftToAttack = 0x23,
+    ShiftPosition = 0x23,
     ReturnToDeck = 0x24,
     Teleport = 0x25,
     SummonAgain = 0x26,

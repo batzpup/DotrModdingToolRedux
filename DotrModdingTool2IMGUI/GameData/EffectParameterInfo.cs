@@ -207,7 +207,7 @@ public static class EffectParameterInfo
                 return (new(Role.MonsterType, "Monster type"), new(Role.Points, "Bonus points"));
             case EffectId.BuffDP:
                 return (target, new(Role.Points, "DEF increase"));
-            case EffectId.ShiftToAttack:
+            case EffectId.ShiftPosition:
                 return (target, new(Role.Position, "Position"));
             case EffectId.Teleport:
                 return (new(Role.Destination, "Destination"), lo);
@@ -297,19 +297,19 @@ public static class EffectParameterInfo
 
     #region Labels
 
-    /// <summary>Names and readable values for an effect's upper and lower parameters, e.g. ("Monster type", "7 (FIEND)")</summary>
+    /// <summary>Names and readable values for an effect's upper and lower parameters, e.g. ("Monster type", "FIEND (7)")</summary>
     public static (string UpperName, string UpperValue, string LowerName, string LowerValue) Describe(Effect effect, EffectSlot slot)
     {
         if (IsEmpty(effect))
         {
-            return ("Upper", "unused (no effect)", "Lower", "unused (no effect)");
+            return ("Upper", "Unused (no effect)", "Lower", "Unused (no effect)");
         }
         var c = EffectContext.From(effect, slot);
         var (upper, lower) = Roles(c);
         return (Name(upper, "Upper"), Value(upper, c.Hi, c), Name(lower, "Lower"), Value(lower, c.Lo, c));
     }
 
-    /// <summary>One-line labels for the card editor, e.g. "Monster type: 7 (FIEND)"</summary>
+    /// <summary>One-line labels for the card editor, e.g. "Monster type: FIEND (7)"</summary>
     public static (string Upper, string Lower) Labels(Effect effect, EffectSlot slot)
     {
         var d = Describe(effect, slot);
@@ -358,20 +358,35 @@ public static class EffectParameterInfo
                 _ => "no effect"
             },
             Role.IgnoredOperation => c.Slot is EffectSlot.Magic or EffectSlot.LimitedTrap or EffectSlot.FullTrap
-                ? $"ignored: spells {(c.Side == 2 ? "damage the enemy" : "heal")} unless 4 (Set)"
-                : "ignored: this slot always heals unless 4 (Set)",
+                ? $"ignored, spells {(c.Side == 2 ? "damage the enemy" : "heal")} unless Set"
+                : "ignored, always heals unless Set",
             Role.SearchMode => SearchModeName(value),
             Role.GraveyardCount => value switch {
                 (int)SearchMode.Monsters => "monsters",
-                (int)SearchMode.CardNumberMatchesExtraData => $"{CardName(60)} + {CardName(87)} (hardcoded)",
+                (int)SearchMode.CardNumberMatchesExtraData => $"{CardName(60)} + {CardName(87)}, hardcoded",
                 _ => "no effect"
             },
-            Role.Face => value == 0 ? "face-down" : "face-up",
-            Role.Position => value == 0 ? "attack" : "defense",
+            // Vanilla data only uses 0 and 1, what the game does with other values is not known
+            Role.Face => value switch {
+                0 => "face-down",
+                1 => "face-up",
+                _ => "not a vanilla value"
+            },
+            Role.Position => value switch {
+                0 => "attack",
+                1 => "defense",
+                _ => "not a vanilla value"
+            },
             Role.SummoningPower => value >= 12 ? "maximum" : "",
             _ => ""
         };
-        return readable.Length > 0 ? $"{value} ({readable})" : value.ToString();
+        if (readable.Length == 0)
+        {
+            return value.ToString();
+        }
+        readable = char.ToUpperInvariant(readable[0]) + readable[1..];
+        // Ranges already show the number
+        return readable.StartsWith("Range ") ? readable : $"{readable} ({value})";
     }
 
     static string AreaName(int area)

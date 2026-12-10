@@ -398,7 +398,7 @@ public static class EffectTextGenerator
                 return $"Swaps the ATK and DEF of {t}";
             case EffectId.BuffDP:
                 return $"Increases the DEF of {t} by {lo} points";
-            case EffectId.ShiftToAttack:
+            case EffectId.ShiftPosition:
                 return $"Shifts {t} to {(lo == 0 ? "attack" : "defense")} position";
             case EffectId.ReturnToDeck:
                 return $"Returns {t} to the deck, which is then reshuffled";
