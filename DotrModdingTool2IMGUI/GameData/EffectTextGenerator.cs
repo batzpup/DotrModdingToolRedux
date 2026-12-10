@@ -54,7 +54,7 @@ public static class EffectTextGenerator
     static readonly HashSet<SearchMode> FieldGroupModes = new() { SearchMode.Monsters, SearchMode.Spells, SearchMode.AllCards, SearchMode.MonstersWithAttackGreaterOrEqual, SearchMode.MonstersWithAttackLessOrEqual, SearchMode.Female, SearchMode.CardsInAttackPosition, SearchMode.FaceUpTraps, SearchMode.DragonsWithAttackLessOrEqual, SearchMode.MonstersWithDefenseGreaterOrEqual, SearchMode.MonstersWithDefenseLessOrEqual, SearchMode.Immortal, SearchMode.FaceDownCards };
 
     // Search modes that need a value (card number, threshold, type) rather than an area
-    static readonly HashSet<SearchMode> ModesWithValue = new() { SearchMode.CardNumberMatchesExtraData, SearchMode.Leader, SearchMode.MonstersWithAttackGreaterOrEqual, SearchMode.MonstersWithAttackLessOrEqual, SearchMode.MatchesModeInParameter, SearchMode.DragonsWithAttackLessOrEqual, SearchMode.LeaderMonsterType, SearchMode.MonstersWithDefenseGreaterOrEqual, SearchMode.MonstersWithDefenseLessOrEqual };
+    static readonly HashSet<SearchMode> ModesWithValue = new() { SearchMode.CardNumberMatchesExtraData, SearchMode.Leader, SearchMode.MonstersWithAttackGreaterOrEqual, SearchMode.MonstersWithAttackLessOrEqual, SearchMode.MatchesModeInParameter, SearchMode.DragonsWithAttackLessOrEqual, SearchMode.LeaderKind, SearchMode.MonstersWithDefenseGreaterOrEqual, SearchMode.MonstersWithDefenseLessOrEqual };
 
     // Search modes that pick one card, so an area does not apply
     static readonly HashSet<SearchMode> SingleTargetModes = new() { SearchMode.BattlingOpponent, SearchMode.Self, SearchMode.CardNumberMatchesExtraData, SearchMode.LowestAttackMonster, SearchMode.HighestAttackMonster, SearchMode.Leader, SearchMode.LastPlayedCard, SearchMode.RandomButNotSelf, SearchMode.ChooseTarget, SearchMode.NoUnitTarget };
@@ -355,7 +355,7 @@ public static class EffectTextGenerator
             case EffectId.IncreasedMovement:
                 return c.Mode == SearchMode.Self
                     ? $"Can move {lo} {Plural(lo, "space")} at a time regardless of terrain"
-                    : $"{Cap(t)} gain a movement bonus";
+                    : $"{Cap(t)} gain a movement bonus of {lo} {Plural(lo, "space")}";
             case EffectId.DontTriggerTraps:
                 return "Can move and attack without triggering enemy TRAP(LIMITED RANGE) Cards";
             case EffectId.LabMovement:
@@ -449,7 +449,10 @@ public static class EffectTextGenerator
             case EffectId.TimeWizard:
                 return $"Transforms {t} into {CardName(lo)}";
             case EffectId.BoostPowerUps:
-                return $"The effect of all Power-up Cards is boosted by an additional {lo} points";
+                // The upper value is the operation: 0 adds, 1 subtracts
+                return hi == (int)MathOperation.Subtract
+                    ? $"The effect of all Power-up Cards is weakened by {lo} points"
+                    : $"The effect of all Power-up Cards is boosted by an additional {lo} points";
             case EffectId.BuffAttackBasedOnTarget:
                 return BuffFromCount(c);
             case EffectId.TransformCardKind:
@@ -609,7 +612,7 @@ public static class EffectTextGenerator
                 _ => $"Gains {c.Lo} points for each of {ModeNoun((SearchMode)c.Hi, 3, 0)} on the Field"
             },
             SearchMode.Leader => $"Gains {c.Lo} points if your Leader is {CardName(c.Hi)}",
-            SearchMode.LeaderMonsterType => $"Gains {c.Lo} points if your Leader is {Article(KindName(c.Hi))} {KindName(c.Hi)} monster",
+            SearchMode.LeaderKind => $"Gains {c.Lo} points if your Leader is {Article(KindName(c.Hi))} {KindName(c.Hi)} monster",
             _ => $"Gains {c.Lo} points for each of {Target(c, true)}"
         };
     }
@@ -674,7 +677,7 @@ public static class EffectTextGenerator
             SearchMode.CardsInAttackPosition => $"{adj} cards in attack position",
             SearchMode.FaceUpTraps => $"{adj} face-up TRAP Cards",
             SearchMode.DragonsWithAttackLessOrEqual => $"{adj} DRAGON monsters with ATK of {value} or less",
-            SearchMode.LeaderMonsterType => $"{adj} cards with a {KindName(value)} Leader",
+            SearchMode.LeaderKind => $"{adj} cards with a {KindName(value)} Leader",
             SearchMode.MonstersWithDefenseGreaterOrEqual => $"{adj} monsters with DEF of {value} or more",
             SearchMode.MonstersWithDefenseLessOrEqual => $"{adj} monsters with DEF of {value} or less",
             SearchMode.Immortal => $"{adj} IMMORTAL monsters",
@@ -690,9 +693,13 @@ public static class EffectTextGenerator
     {
         return area switch {
             (int)SearchArea.WholeField => "",
-            1 => " in the surrounding 3x3 area",
-            >= 2 and <= 15 => $" within {area} spaces",
-            (int)SearchArea.SameLine => " in the same row",
+            // 1-15 is a Manhattan distance from the source space
+            >= 1 and <= 15 => $" within a range of {area}",
+            // Same line only works for terrain changes, and these terrain filters were never
+            // implemented, so the game searches the whole Field for them
+            (int)SearchArea.SameLine or (int)SearchArea.Unknown_17
+                or (int)SearchArea.Wasteland_NotImplemented
+                or >= (int)SearchArea.Dark_NotImplemented and <= (int)SearchArea.Labyrinth_NotImplemented => "",
             (int)SearchArea.SameRowOrColumn => " in vertical and horizontal lines",
             (int)SearchArea.TenRandomSpots => " on 10 random spaces",
             >= (int)SearchArea.Forest and <= (int)SearchArea.Crush => $" located in {TerrainName(area - (int)SearchArea.Forest)} terrain",
@@ -706,8 +713,8 @@ public static class EffectTextGenerator
     {
         return area switch {
             (int)SearchArea.WholeField => "the occupied space",
-            1 => "the adjacent spaces",
-            >= 2 and <= 15 => $"the surrounding {area}-space area",
+            >= 1 and <= 15 => $"all spaces within a range of {area}",
+            (int)SearchArea.SameLine => "the spaces in the same row",
             _ => "the spaces" + AreaSuffix(area)
         };
     }
