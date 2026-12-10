@@ -132,6 +132,9 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bTerrainAgreement;
     [JsonInclude] public TerrainAgreement[] terrainAgreements = TerrainAgreementPatch.Vanilla();
 
+    [JsonInclude] public bool bLeaderTerrainChange;
+    [JsonInclude] public Terrain[] leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
+
     [JsonInclude] public int maxCardLimitInDeck;
     [JsonInclude] public int defaultZoom = 200; // !!! ??? UNUSED ; probably not 200
     #endregion
@@ -1053,6 +1056,17 @@ public class GameplayPatchesWindow : IImGuiWindow
                              "Strong on TOON, its Ability will create TOON Terrain instead");
         }
 
+        ImGui.Checkbox("[Leader] Customise Terrain Change Leader Ability", ref bLeaderTerrainChange);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Choose which Terrain the Terrain Change Leader Ability creates for each monster kind.\n" +
+                             "Toon Leaders still create TOON Terrain if that patch is enabled.");
+        }
+        if (bLeaderTerrainChange)
+        {
+            DrawLeaderTerrainChangeTable();
+        }
+
         ImGui.Checkbox("[Leader] Customise type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
         if (ImGui.IsItemHovered())
         {
@@ -1210,6 +1224,40 @@ public class GameplayPatchesWindow : IImGuiWindow
         ImGui.EndTable();
     }
 
+    void DrawLeaderTerrainChangeTable()
+    {
+        if (ImGui.Button("Reset to vanilla##leaderTerrainChange"))
+        {
+            leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
+        }
+
+        ImGuiTableFlags flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##leaderTerrainChangeTable", 2, flags))
+        {
+            return;
+        }
+        ImGui.TableSetupColumn("Leader kind", ImGuiTableColumnFlags.WidthFixed, 110);
+        ImGui.TableSetupColumn("Changes Terrain to", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableHeadersRow();
+
+        string[] terrainNames = Enum.GetNames<Terrain>();
+        for (int k = 0; k < LeaderTerrainChangePatch.KindCount; k++)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableSetColumnIndex(0);
+            ImGui.Text(CardKind.Kinds[(byte)k]);
+
+            ImGui.TableSetColumnIndex(1);
+            int terrain = (int)leaderTerrainChanges[k];
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.Combo($"##leaderTerrain{k}", ref terrain, terrainNames, terrainNames.Length))
+            {
+                leaderTerrainChanges[k] = (Terrain)terrain;
+            }
+        }
+        ImGui.EndTable();
+    }
+
     /// One cell of the terrain table: the kinds in this state as removable chips, then a "+" to add one.
     void DrawTerrainKindList(int terrain, AgreementState state)
     {
@@ -1358,6 +1406,17 @@ public class GameplayPatchesWindow : IImGuiWindow
         else
         {
             terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        LeaderTerrainChangePatch leaderTerrainChangePatch = new LeaderTerrainChangePatch();
+        bLeaderTerrainChange = leaderTerrainChangePatch.IsApplied();
+        if (bLeaderTerrainChange)
+        {
+            leaderTerrainChanges = leaderTerrainChangePatch.ReadFromIso();
+        }
+        else
+        {
+            leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
         }
 
         bLeaderTypeStrength = new LeaderTypeStrengthPatch().IsApplied();
@@ -1754,6 +1813,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             ToLeaderTypeFormula(typeDebuffFlat, typeDebuffPerLevel, typeDebuffCap, typeDebuffFlatValue));
 
         new TerrainAgreementPatch().ApplyOrRemove(bTerrainAgreement, terrainAgreements);
+        new LeaderTerrainChangePatch().ApplyOrRemove(bLeaderTerrainChange, leaderTerrainChanges);
         new CardDeckLimitPatch().ApplyOrRemove(bMaxCardLimitInDeck, maxCardLimitInDeck);
         //new DefaultZoomPatch().ApplyOrRemove(bChangeDefaultZoom, defaultZoom);
     }
@@ -2243,6 +2303,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bTerrainAgreement", out e)) bTerrainAgreement = e.GetBoolean();
         if (root.TryGetProperty("terrainAgreements", out e) && e.GetArrayLength() == TerrainAgreementPatch.TerrainCount)
             terrainAgreements = e.Deserialize<TerrainAgreement[]>();
+        if (root.TryGetProperty("bLeaderTerrainChange", out e)) bLeaderTerrainChange = e.GetBoolean();
+        if (root.TryGetProperty("leaderTerrainChanges", out e) && e.GetArrayLength() == LeaderTerrainChangePatch.KindCount)
+            leaderTerrainChanges = e.Deserialize<Terrain[]>();
 
         // -------- CustomSlots --------
         if (root.TryGetProperty("bSaveCustomSlotRewards", out e)) bSaveCustomSlotRewards = e.GetBoolean();
