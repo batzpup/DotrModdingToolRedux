@@ -18,12 +18,26 @@ public static class EffectOverridesEditor
         return $"0x{id:X2} {(EffectId)id}";
     }
 
-    /// <summary>Flip effect id combo (D13). Returns true when the id changed; the caller stores it.</summary>
-    public static bool DrawFlipIdCombo(string label, ref int currentId)
+    const int NatureSlot = 2;
+    /// <summary>Id byte of an empty slot (the whole record is 0xFF); always allowed.</summary>
+    public const int NoEffectId = 0xFF;
+    const string NoneLabel = "None (no effect)";
+
+    /// <summary>True when the slot gets an id combo instead of a number field (Nature, Flip, Destruction with the patch).</summary>
+    public static bool HasIdCombo(int slot)
+    {
+        return EffectCapabilities.UnifiedEffectsApplied && EffectOverrides.AllowedIds(slot) != null;
+    }
+
+    /// <summary>Monster slot effect id combo (D13). Returns true when the id changed; the caller stores it.</summary>
+    public static bool DrawSlotIdCombo(string label, int slot, ref int currentId)
     {
         bool changed = false;
-        bool currentAllowed = EffectOverrides.IsFlipAllowed((EffectId)currentId);
-        string preview = currentAllowed ? IdLabel(currentId) : $"(current, not allowed) {IdLabel(currentId)}";
+        byte[] allowed = EffectOverrides.AllowedIds(slot)!;
+        EffectContext context = EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)slot);
+        bool currentAllowed = currentId == NoEffectId || Array.IndexOf(allowed, (byte)currentId) >= 0;
+        string preview = currentId == NoEffectId ? NoneLabel
+            : currentAllowed ? IdLabel(currentId) : $"(current, not allowed) {IdLabel(currentId)}";
         ImGui.SetNextItemWidth(260);
         if (ImGui.BeginCombo(label, preview))
         {
@@ -31,9 +45,14 @@ public static class EffectOverridesEditor
             {
                 ImGui.Selectable(preview, true);
             }
-            foreach (byte id in EffectOverrides.FlipAllowedIds.OrderBy(i => i))
+            if (ImGui.Selectable(NoneLabel, currentId == NoEffectId) && currentId != NoEffectId)
             {
-                if (EffectCapabilities.GetSupport(EffectContext.MonsterFlip, new Effect(EffectBytes(id))) != EffectSupport.Handled)
+                currentId = NoEffectId;
+                changed = true;
+            }
+            foreach (byte id in allowed.OrderBy(i => i))
+            {
+                if (EffectCapabilities.GetSupport(context, new Effect(EffectBytes(id))) != EffectSupport.Handled)
                 {
                     continue;
                 }
@@ -48,7 +67,7 @@ public static class EffectOverridesEditor
         if (!currentAllowed)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.OrangeRed).value);
-            ImGui.TextWrapped("This id is not offered for the Flip slot. It stays until you pick another one.");
+            ImGui.TextWrapped($"This id is not offered for the {SlotNames[slot]} slot. It stays until you pick another one.");
             ImGui.PopStyleColor();
         }
         return changed;
@@ -108,6 +127,10 @@ public static class EffectOverridesEditor
         bool exclude = !isMagic && slot == FlipSlot &&
                        (spell || EffectCapabilities.GetSupport(EffectContext.MonsterFlip, effect) == EffectSupport.Handled &&
                         ((byte)effect.EffectId is 0x04 or 0x1D or 0x20 or 0x21 or 0x22 or 0x27 or 0x28 or 0x49));
+        bool natureBridged = !isMagic && slot == NatureSlot && EffectCapabilities.IsBridged(EffectContext.MonsterNature, effect);
+        bool standbyClass = !isMagic && slot == NatureSlot && EffectCapabilities.UnifiedEffectsApplied &&
+                            EffectOverrides.IsNatureStatusId(effect.EffectId);
+        exclude |= natureBridged || standbyClass;
         if (anims == null && !spell && !exclude)
         {
             return;
@@ -133,6 +156,19 @@ public static class EffectOverridesEditor
             {
                 entry.SpellSemantics = value;
             }
+        }
+        if (standbyClass)
+        {
+            bool value = entry.Class == 1;
+            if (ImGui.Checkbox("Fires each Standby (one-shot at the start of the owner's turn)", ref value))
+            {
+                entry.Class = (byte)(value ? 1 : 0);
+            }
+            ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Gray).value);
+            ImGui.TextWrapped(value
+                ? "Resolved as a spell every Standby Phase of the owner while face-up, instead of the continuous effect."
+                : "Continuous effect, as in the vanilla game.");
+            ImGui.PopStyleColor();
         }
         if (exclude)
         {

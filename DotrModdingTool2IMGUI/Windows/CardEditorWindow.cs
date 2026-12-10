@@ -1107,14 +1107,21 @@ class CardEditorWindow : IImGuiWindow
                             {
                                 case 0:
                                     ImGui.Text($"{Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].effectName}");
-                                    if (verticalHeaderIndex == (int)MonsterEffects.MonsterEffectType.Flip && EffectCapabilities.UnifiedEffectsApplied
-                                        ? EffectOverridesEditor.DrawFlipIdCombo($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex])
+                                    if (EffectOverridesEditor.HasIdCombo(verticalHeaderIndex)
+                                        ? EffectOverridesEditor.DrawSlotIdCombo($"##EffectId{verticalHeaderIndex}", verticalHeaderIndex, ref currentMonsterEffectId[verticalHeaderIndex])
                                         : ImGui.InputInt($"##EffectId{verticalHeaderIndex}", ref currentMonsterEffectId[verticalHeaderIndex]))
                                     {
                                         int value = currentMonsterEffectId[verticalHeaderIndex];
-                                        int wrappedValue = ((value - 1) % 88 + 88) % 88 + 1;
-                                        Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectId =
-                                            (EffectId)wrappedValue;
+                                        if (value == EffectOverridesEditor.NoEffectId && EffectOverridesEditor.HasIdCombo(verticalHeaderIndex))
+                                        {
+                                            Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].DisableEffect();
+                                        }
+                                        else
+                                        {
+                                            int wrappedValue = ((value - 1) % 88 + 88) % 88 + 1;
+                                            Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectId =
+                                                (EffectId)wrappedValue;
+                                        }
                                     }
                                     DrawEffectSupportNote(
                                         EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)verticalHeaderIndex),

@@ -123,9 +123,18 @@ public static class EffectCapabilities
         return EffectSupport.NotHandled;
     }
 
-    static bool IsBridged(EffectContext context, Effect effect)
+    public static bool IsBridged(EffectContext context, Effect effect)
     {
-        return UnifiedEffectsApplied && context == EffectContext.MonsterFlip && flipBridgeIds.Contains(effect.EffectId);
+        if (!UnifiedEffectsApplied || handled[context].Contains(effect.EffectId))
+        {
+            return false;
+        }
+        return context switch {
+            EffectContext.MonsterFlip => flipBridgeIds.Contains(effect.EffectId),
+            EffectContext.MonsterDestruction or EffectContext.MonsterNature =>
+                Array.IndexOf(EffectOverrides.SlotBridgeIds, (byte)effect.EffectId) >= 0,
+            _ => false
+        };
     }
 
     /// <summary>One-line explanation for the editor, or null when there is nothing to say.</summary>
@@ -138,6 +147,14 @@ public static class EffectCapabilities
         if (caveats.TryGetValue((context, effect.EffectId), out string? caveat))
         {
             return caveat;
+        }
+        if (IsBridged(context, effect) && context == EffectContext.MonsterDestruction)
+        {
+            return "Resolved as a spell when this monster is destroyed (Unified Effects). It never targets itself; it can hit the monster that destroyed it.";
+        }
+        if (IsBridged(context, effect) && context == EffectContext.MonsterNature)
+        {
+            return "Resolved as a spell at the start of each of the owner's turns (Standby Phase) while this monster is face-up (Unified Effects).";
         }
         if (IsBridged(context, effect))
         {
