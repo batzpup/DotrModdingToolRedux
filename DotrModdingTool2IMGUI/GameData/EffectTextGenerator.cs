@@ -1,4 +1,7 @@
 using System.Text;
+using Slot = DotrModdingTool2IMGUI.EffectSlot;
+using Ctx = DotrModdingTool2IMGUI.EffectContext;
+using static DotrModdingTool2IMGUI.EffectParameterInfo;
 namespace DotrModdingTool2IMGUI;
 
 /// <summary>
@@ -6,6 +9,7 @@ namespace DotrModdingTool2IMGUI;
 /// a section header such as &lt;FLIP&gt; followed by a sentence wrapped to the in-game line width.
 /// Parameter meanings were worked out by comparing every vanilla card's effect data with its text,
 /// so cards using effects the vanilla game never uses only get a generic description.
+/// Which parameter holds what is shared with <see cref="EffectParameterInfo"/>, which labels the values in the Card Editor.
 /// </summary>
 public static class EffectTextGenerator
 {
@@ -13,20 +17,6 @@ public static class EffectTextGenerator
 
     const int EquipToonFlag = 49;
     const int ExceptionListLimit = 4;
-
-    enum Slot
-    {
-        Attack,
-        Movement,
-        Nature,
-        Flip,
-        Destruction,
-        Magic,
-        LimitedTrap,
-        FullTrap
-    }
-
-    readonly record struct Ctx(EffectId Id, SearchMode Mode, int Side, int Lo, int Hi, Slot Slot);
 
     static readonly string[] MonsterSlotHeaders = { "<ATTACK>", "<MOVEMENT>", "<NATURE EFFECT>", "<FLIP>", "<DESTRUCTION>" };
 
@@ -52,15 +42,6 @@ public static class EffectTextGenerator
 
     // Search modes that cover a group of cards, so "on the Field" reads naturally after them
     static readonly HashSet<SearchMode> FieldGroupModes = new() { SearchMode.Monsters, SearchMode.Spells, SearchMode.AllCards, SearchMode.MonstersWithAttackGreaterOrEqual, SearchMode.MonstersWithAttackLessOrEqual, SearchMode.Female, SearchMode.CardsInAttackPosition, SearchMode.FaceUpTraps, SearchMode.DragonsWithAttackLessOrEqual, SearchMode.MonstersWithDefenseGreaterOrEqual, SearchMode.MonstersWithDefenseLessOrEqual, SearchMode.Immortal, SearchMode.FaceDownCards };
-
-    // Search modes that need a value (card number, threshold, type) rather than an area
-    static readonly HashSet<SearchMode> ModesWithValue = new() { SearchMode.CardNumberMatchesExtraData, SearchMode.Leader, SearchMode.MonstersWithAttackGreaterOrEqual, SearchMode.MonstersWithAttackLessOrEqual, SearchMode.MatchesModeInParameter, SearchMode.DragonsWithAttackLessOrEqual, SearchMode.LeaderKind, SearchMode.MonstersWithDefenseGreaterOrEqual, SearchMode.MonstersWithDefenseLessOrEqual };
-
-    // Search modes that pick one card, so an area does not apply
-    static readonly HashSet<SearchMode> SingleTargetModes = new() { SearchMode.BattlingOpponent, SearchMode.Self, SearchMode.CardNumberMatchesExtraData, SearchMode.LowestAttackMonster, SearchMode.HighestAttackMonster, SearchMode.Leader, SearchMode.LastPlayedCard, SearchMode.RandomButNotSelf, SearchMode.ChooseTarget, SearchMode.NoUnitTarget };
-
-    // Effects whose low parameter holds the card number for search mode 0x1C
-    static readonly HashSet<EffectId> CardNumberInLo = new() { EffectId.Ritual, EffectId.SummonCopyOfCard, EffectId.TeleportOther };
 
     // Nature effects whose sentence already says when it happens
     static readonly HashSet<EffectId> NatureWithOwnTiming = new() { EffectId.Transform, EffectId.DestroyCardAfterTimer, EffectId.PauseSpellboundTimer, EffectId.MimicDeckLeaderStats, EffectId.RemoveGraveyardAndBuff, EffectId.MoveAllCardsTowardsMe };
@@ -181,11 +162,13 @@ public static class EffectTextGenerator
         {
             return;
         }
-        int lo = effect.EffectDataLower;
-        int hi = effect.EffectDataUpper;
+        var c = Ctx.From(effect, Slot.LimitedTrap);
+        int lo = c.Lo;
+        int hi = c.Hi;
         string body;
+        bool hardcoded = IsHardcodedLimitedTrap(c, out bool spellbind);
 
-        if (effect.Bytes[1] == 0 && (effect.Bytes[0] & 0x3F) == 0)
+        if (spellbind)
         {
             body = $"Disposable trap that spellbinds the triggering enemy card {Turns(hi)}";
             if (lo > 0)
@@ -193,11 +176,11 @@ public static class EffectTextGenerator
                 body += $", and reduces its strength by {lo} points";
             }
         }
-        else if (effect.Bytes[1] == 0 && HardcodedLimitedTraps.TryGetValue(cardIndex, out string? hardcoded))
+        else if (hardcoded && HardcodedLimitedTraps.TryGetValue(cardIndex, out string? threshold))
         {
-            body = $"Disposable trap that {hardcoded}";
+            body = $"Disposable trap that {threshold}";
         }
-        else if (effect.Bytes[1] == 0)
+        else if (hardcoded)
         {
             body = "Disposable trap that destroys the triggering enemy card";
         }
@@ -309,7 +292,7 @@ public static class EffectTextGenerator
 
     static string Describe(Effect effect, Slot slot)
     {
-        var c = new Ctx((EffectId)effect.Bytes[1], (SearchMode)(effect.Bytes[0] & 0x3F), effect.Bytes[0] >> 6, effect.EffectDataLower, effect.EffectDataUpper, slot);
+        var c = Ctx.From(effect, slot);
         string sentence = Sentence(c);
 
         string prefix = slot switch {
@@ -342,7 +325,7 @@ public static class EffectTextGenerator
                 if (c.Mode == SearchMode.BattlingOpponent)
                 {
                     // The upper value filters the opposing monster by type, 0 means any type
-                    string filter = hi > 0 ? $" if it is {Article(KindName(hi))} {KindName(hi)} monster" : "";
+                    string filter = HasTypeFilter(c) ? $" if it is {Article(KindName(hi))} {KindName(hi)} monster" : "";
                     return c.Slot == Slot.Destruction ? $"Destroys the opposing monster as well{filter}" : $"Destroys the opposing monster{filter}";
                 }
                 if (c.Slot == Slot.Attack)
@@ -406,7 +389,7 @@ public static class EffectTextGenerator
             case EffectId.RevealTypes:
                 return $"Reveals the card type of {t}";
             case EffectId.RevoltOrSteal:
-                return c.Mode == SearchMode.BattlingOpponent && hi > 0
+                return HasTypeFilter(c)
                     ? $"Takes control of the opposing monster for one turn if it is {Article(KindName(hi))} {KindName(hi)} monster"
                     : $"Takes control of {t} for one turn";
             case EffectId.MagicalNeutralizingForceField:
@@ -563,16 +546,7 @@ public static class EffectTextGenerator
             _ => ""
         };
 
-        // Only attack, movement and destruction effects use the operation value freely.
-        // Flip and nature effects always heal unless it is Set, spells damage the enemy side and heal otherwise.
-        int operation = c.Slot switch {
-            Slot.Attack or Slot.Movement or Slot.Destruction => c.Hi,
-            _ when c.Hi == (int)MathOperation.Set => c.Hi,
-            Slot.Magic or Slot.FullTrap or Slot.LimitedTrap => c.Side == 2 ? (int)MathOperation.Subtract : (int)MathOperation.Add,
-            _ => (int)MathOperation.Add
-        };
-
-        return operation switch {
+        return LifePointOperation(c) switch {
             (int)MathOperation.Add => $"{Cap(owner)} LP increases by {c.Lo} points{each}{timing}",
             (int)MathOperation.Subtract when c.Side == 1 => $"Reduces your LP by {c.Lo} points{each}{timing}",
             (int)MathOperation.Subtract => $"Inflicts {c.Lo} points of damage to {owner} LP{each}{timing}",
@@ -623,14 +597,13 @@ public static class EffectTextGenerator
 
     static string Target(Ctx c, bool withArea)
     {
-        bool valueInLo = c.Mode == SearchMode.CardNumberMatchesExtraData && CardNumberInLo.Contains(c.Id);
-        int value = valueInLo ? c.Lo : c.Hi;
+        int value = TargetValueInLower(c) ? c.Lo : c.Hi;
         string noun = ModeNoun(c.Mode, c.Side, value);
 
-        bool hiUsedForValue = ModesWithValue.Contains(c.Mode) && !valueInLo;
+        bool hiUsedForValue = UpperIsTargetValue(c);
         // Vanilla spell and trap text says "on the Field", monster effect text does not
         bool groupMode = c.Slot is Slot.Magic or Slot.FullTrap or Slot.LimitedTrap && (c.Mode <= SearchMode.WindAttributeMonsters || FieldGroupModes.Contains(c.Mode));
-        if (withArea && !hiUsedForValue && !SingleTargetModes.Contains(c.Mode))
+        if (withArea && UpperIsTargetArea(c))
         {
             string area = AreaSuffix(c.Hi);
             noun += area.Length == 0 && groupMode ? " on the Field" : area;
@@ -866,33 +839,6 @@ public static class EffectTextGenerator
     #endregion
 
     #region Helpers
-
-    static bool IsEmpty(Effect effect)
-    {
-        return effect.Bytes[0] == 0xFF && effect.Bytes[1] == 0xFF && effect.Bytes[2] == 0xFF && effect.Bytes[3] == 0xFF;
-    }
-
-    static string CardName(int index)
-    {
-        return index >= 0 && index < Card.TotalCardCount ? Card.GetNameByIndex(index).Current.Trim() : $"card #{index}";
-    }
-
-    static string KindName(int kind)
-    {
-        return CardKind.Kinds.TryGetValue((byte)kind, out string? name) && kind < 32 ? name.ToUpperInvariant() : $"TYPE {kind}";
-    }
-
-    static string AttributeName(int attribute)
-    {
-        return attribute >= 0 && attribute < CardAttribute.AttributeNames.Length
-            ? CardAttribute.AttributeNames[attribute].ToUpperInvariant()
-            : $"ATTRIBUTE {attribute}";
-    }
-
-    static string TerrainName(int terrain)
-    {
-        return terrain >= 0 && terrain <= (int)Terrain.Crush ? Enum.GetName((Terrain)terrain)!.ToUpperInvariant() : $"TERRAIN {terrain}";
-    }
 
     static string Turns(int turns)
     {

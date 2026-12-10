@@ -917,10 +917,14 @@ class CardEditorWindow : IImGuiWindow
                                             $"{Effects.NonMonsterEffectsList[currentCardConst.EffectId].SearchModeTargetingName} : {(int)Effects.NonMonsterEffectsList[currentCardConst.EffectId].SearchModeTargeting}");
                                         break;
                                     case 3:
-                                        ImGui.Text(Effects.NonMonsterEffectsList[currentCardConst.EffectId].EffectDataUpper.ToString());
+                                    {
+                                        var (upper, lower) = EffectParameterInfo.Labels(Effects.NonMonsterEffectsList[currentCardConst.EffectId],
+                                            EffectParameterInfo.SlotForKind(currentCardConst.Kind));
+                                        ImGui.Text(upper);
                                         ImGui.Separator();
-                                        ImGui.Text(Effects.NonMonsterEffectsList[currentCardConst.EffectId].EffectDataLower.ToString());
+                                        ImGui.Text(lower);
                                         break;
+                                    }
                                 }
                             }
                         }
@@ -1002,10 +1006,13 @@ class CardEditorWindow : IImGuiWindow
                                             ImGui.Text(currentEffects.Effects[i].SearchModeTargetingName);
                                             break;
                                         case 3:
-                                            ImGui.Text(currentEffects.Effects[i].EffectDataUpper.ToString());
+                                        {
+                                            var (upper, lower) = EffectParameterInfo.Labels(currentEffects.Effects[i], (EffectSlot)i);
+                                            ImGui.Text(upper);
                                             ImGui.Separator();
-                                            ImGui.Text(currentEffects.Effects[i].EffectDataLower.ToString());
+                                            ImGui.Text(lower);
                                             break;
+                                        }
                                     }
                                 }
                             }
@@ -1165,6 +1172,8 @@ class CardEditorWindow : IImGuiWindow
                                     }
                                     break;
                                 case 3:
+                                {
+                                    Effect editedEffect = Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex];
                                     ImGui.SetNextItemWidth(100);
                                     if (ImGui.InputInt($"##Monster Effect Data Upper ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataUpper[verticalHeaderIndex], 0))
@@ -1174,6 +1183,9 @@ class CardEditorWindow : IImGuiWindow
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectDataUpper =
                                             (ushort)currentMonsterEffectDataUpper[verticalHeaderIndex];
                                     }
+                                    var (upperLabel, lowerLabel) = EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex);
+                                    ImGui.SameLine();
+                                    ImGui.Text(upperLabel);
                                     ImGui.SetNextItemWidth(100);
                                     if (ImGui.InputInt($"##Monster Effect Data Lower ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataLower[verticalHeaderIndex],
@@ -1184,7 +1196,10 @@ class CardEditorWindow : IImGuiWindow
                                         Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[verticalHeaderIndex].EffectDataLower =
                                             (ushort)currentMonsterEffectDataLower[verticalHeaderIndex];
                                     }
+                                    ImGui.SameLine();
+                                    ImGui.Text(EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex).Lower);
                                     break;
+                                }
                             }
                         }
                         ImGui.EndTable();
@@ -1288,15 +1303,20 @@ class CardEditorWindow : IImGuiWindow
                                 }
                                 break;
                             case 3:
+                            {
+                                Effect editedEffect = Effects.NonMonsterEffectsList[magicEffectTableEditorIndex];
+                                EffectSlot slot = MagicEffectSlot(magicEffectTableEditorIndex);
                                 ImGui.SetNextItemWidth(100);
                                 if (ImGui.InputInt($"##Magic Effect Data Upper ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataUpper, 0))
                                 {
                                     currentMagicEffectDataUpper =
-                                        Math.Clamp(currentMonsterEffectDataUpper[i], 0, 65535);
-                                    Effects.MonsterEffectsList[monsterEffectTableEditorIndex].Effects[i].EffectDataUpper =
+                                        Math.Clamp(currentMagicEffectDataUpper, 0, 65535);
+                                    Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectDataUpper =
                                         (ushort)currentMagicEffectDataUpper;
                                 }
+                                ImGui.SameLine();
+                                ImGui.Text(EffectParameterInfo.Labels(editedEffect, slot).Upper);
                                 ImGui.SetNextItemWidth(100);
                                 if (ImGui.InputInt($"##Magic Effect Data Lower ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataLower,
@@ -1307,7 +1327,10 @@ class CardEditorWindow : IImGuiWindow
                                     Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectDataLower =
                                         (ushort)currentMagicEffectDataLower;
                                 }
+                                ImGui.SameLine();
+                                ImGui.Text(EffectParameterInfo.Labels(editedEffect, slot).Lower);
                                 break;
+                            }
                         }
                     }
 
@@ -1323,6 +1346,19 @@ class CardEditorWindow : IImGuiWindow
             ImGui.EndTabBar();
         }
 
+    }
+
+    /// <summary>The slot a magic table entry is read for, from the first non-monster card that uses it</summary>
+    static EffectSlot MagicEffectSlot(int effectIndex)
+    {
+        foreach (CardConstant card in CardConstant.List)
+        {
+            if (card.Kind / 32 != 0 && card.EffectId == effectIndex)
+            {
+                return EffectParameterInfo.SlotForKind(card.Kind);
+            }
+        }
+        return EffectSlot.Magic;
     }
 
     void RenderRitualEditor()
