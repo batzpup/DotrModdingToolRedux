@@ -15,11 +15,11 @@ public enum EffectSlot
 }
 
 /// <summary>An effect entry decoded for one slot: byte0 = search mode | side &lt;&lt; 6, byte1 = id</summary>
-public readonly record struct EffectContext(EffectId Id, SearchMode Mode, int Side, int Lo, int Hi, EffectSlot Slot)
+public readonly record struct EffectEntryContext(EffectId Id, SearchMode Mode, int Side, int Lo, int Hi, EffectSlot Slot)
 {
-    public static EffectContext From(Effect effect, EffectSlot slot)
+    public static EffectEntryContext From(Effect effect, EffectSlot slot)
     {
-        return new EffectContext((EffectId)effect.Bytes[1], (SearchMode)(effect.Bytes[0] & 0x3F), effect.Bytes[0] >> 6,
+        return new EffectEntryContext((EffectId)effect.Bytes[1], (SearchMode)(effect.Bytes[0] & 0x3F), effect.Bytes[0] >> 6,
             effect.EffectDataLower, effect.EffectDataUpper, slot);
     }
 }
@@ -92,26 +92,26 @@ public static class EffectParameterInfo
     }
 
     /// <summary>Limited range traps with id 0: search mode 0 spellbinds, anything else destroys</summary>
-    public static bool IsHardcodedLimitedTrap(EffectContext c, out bool spellbind)
+    public static bool IsHardcodedLimitedTrap(EffectEntryContext c, out bool spellbind)
     {
         spellbind = c.Id == EffectId.HardcodedByCard && c.Mode == 0;
         return c.Slot == EffectSlot.LimitedTrap && c.Id == EffectId.HardcodedByCard;
     }
 
     /// <summary>With search mode 0x1C, the card number is in the lower parameter for these effects</summary>
-    public static bool TargetValueInLower(EffectContext c)
+    public static bool TargetValueInLower(EffectEntryContext c)
     {
         return c.Mode == SearchMode.CardNumberMatchesExtraData && CardNumberInLo.Contains(c.Id);
     }
 
     /// <summary>The search mode needs a value (card number, threshold, type) and it is held in the upper parameter</summary>
-    public static bool UpperIsTargetValue(EffectContext c)
+    public static bool UpperIsTargetValue(EffectEntryContext c)
     {
         return ModesWithValue.Contains(c.Mode) && !TargetValueInLower(c);
     }
 
     /// <summary>The upper parameter is the search area of the target</summary>
-    public static bool UpperIsTargetArea(EffectContext c)
+    public static bool UpperIsTargetArea(EffectEntryContext c)
     {
         return !UpperIsTargetValue(c) && !SingleTargetModes.Contains(c.Mode);
     }
@@ -120,7 +120,7 @@ public static class EffectParameterInfo
     /// The LP operation effect 0D actually performs. Only the attack, movement and destruction slots honour the upper value,
     /// flip and nature effects always heal unless it is Set, spells damage the enemy side and heal otherwise.
     /// </summary>
-    public static int LifePointOperation(EffectContext c)
+    public static int LifePointOperation(EffectEntryContext c)
     {
         return c.Slot switch {
             EffectSlot.Attack or EffectSlot.Movement or EffectSlot.Destruction => c.Hi,
@@ -131,7 +131,7 @@ public static class EffectParameterInfo
     }
 
     /// <summary>The monster type filter of effects against the battling opponent, 0 means any type</summary>
-    public static bool HasTypeFilter(EffectContext c)
+    public static bool HasTypeFilter(EffectEntryContext c)
     {
         return c.Mode == SearchMode.BattlingOpponent && c.Hi > 0;
     }
@@ -141,7 +141,7 @@ public static class EffectParameterInfo
     #region Parameter meanings
 
     /// <summary>What the upper and lower parameters of an effect mean</summary>
-    public static (Param Upper, Param Lower) Roles(EffectContext c)
+    public static (Param Upper, Param Lower) Roles(EffectEntryContext c)
     {
         if (c.Slot == EffectSlot.PowerUp && c.Id == EffectId.HardcodedByCard)
         {
@@ -263,7 +263,7 @@ public static class EffectParameterInfo
     }
 
     /// <summary>The upper parameter of an effect that targets cards through its search mode</summary>
-    static Param TargetUpper(EffectContext c)
+    static Param TargetUpper(EffectEntryContext c)
     {
         if (UpperIsTargetValue(c))
         {
@@ -283,7 +283,7 @@ public static class EffectParameterInfo
         return UpperIsTargetArea(c) ? new(Role.Area, "Area") : Unknown;
     }
 
-    static Param BuffFromCountUpper(EffectContext c, Param target)
+    static Param BuffFromCountUpper(EffectEntryContext c, Param target)
     {
         return c.Mode switch {
             // Only 0x1D (own monsters) and 0x1C (Dark Magician + Dark Magician Girl, hardcoded) are counted
@@ -304,7 +304,7 @@ public static class EffectParameterInfo
         {
             return ("Upper", "Unused (no effect)", "Lower", "Unused (no effect)");
         }
-        var c = EffectContext.From(effect, slot);
+        var c = EffectEntryContext.From(effect, slot);
         var (upper, lower) = Roles(c);
         return (Name(upper, "Upper"), Value(upper, c.Hi, c), Name(lower, "Lower"), Value(lower, c.Lo, c));
     }
@@ -334,7 +334,7 @@ public static class EffectParameterInfo
         };
     }
 
-    static string Value(Param p, int value, EffectContext c)
+    static string Value(Param p, int value, EffectEntryContext c)
     {
         string readable = p.Role switch {
             Role.Unused => p.Name.Length > 0 ? $"unused, {p.Name}" : "unused",

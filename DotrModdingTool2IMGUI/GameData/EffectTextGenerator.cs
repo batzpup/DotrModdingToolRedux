@@ -1,6 +1,6 @@
 using System.Text;
 using Slot = DotrModdingTool2IMGUI.EffectSlot;
-using Ctx = DotrModdingTool2IMGUI.EffectContext;
+using Ctx = DotrModdingTool2IMGUI.EffectEntryContext;
 using static DotrModdingTool2IMGUI.EffectParameterInfo;
 namespace DotrModdingTool2IMGUI;
 
