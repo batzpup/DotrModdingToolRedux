@@ -920,9 +920,9 @@ class CardEditorWindow : IImGuiWindow
                                     {
                                         var (upper, lower) = EffectParameterInfo.Labels(Effects.NonMonsterEffectsList[currentCardConst.EffectId],
                                             EffectParameterInfo.SlotForKind(currentCardConst.Kind));
-                                        ImGui.Text(upper);
+                                        EffectParameterLabel(upper);
                                         ImGui.Separator();
-                                        ImGui.Text(lower);
+                                        EffectParameterLabel(lower);
                                         break;
                                     }
                                 }
@@ -1008,9 +1008,9 @@ class CardEditorWindow : IImGuiWindow
                                         case 3:
                                         {
                                             var (upper, lower) = EffectParameterInfo.Labels(currentEffects.Effects[i], (EffectSlot)i);
-                                            ImGui.Text(upper);
+                                            EffectParameterLabel(upper);
                                             ImGui.Separator();
-                                            ImGui.Text(lower);
+                                            EffectParameterLabel(lower);
                                             break;
                                         }
                                     }
@@ -1185,7 +1185,7 @@ class CardEditorWindow : IImGuiWindow
                                     }
                                     var (upperLabel, lowerLabel) = EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex);
                                     ImGui.SameLine();
-                                    ImGui.Text(upperLabel);
+                                    EffectParameterLabel(upperLabel);
                                     ImGui.SetNextItemWidth(100);
                                     if (ImGui.InputInt($"##Monster Effect Data Lower ({effectsTableVerticalHeaders[verticalHeaderIndex]})",
                                             ref currentMonsterEffectDataLower[verticalHeaderIndex],
@@ -1197,7 +1197,7 @@ class CardEditorWindow : IImGuiWindow
                                             (ushort)currentMonsterEffectDataLower[verticalHeaderIndex];
                                     }
                                     ImGui.SameLine();
-                                    ImGui.Text(EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex).Lower);
+                                    EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, (EffectSlot)verticalHeaderIndex).Lower);
                                     break;
                                 }
                             }
@@ -1316,7 +1316,7 @@ class CardEditorWindow : IImGuiWindow
                                         (ushort)currentMagicEffectDataUpper;
                                 }
                                 ImGui.SameLine();
-                                ImGui.Text(EffectParameterInfo.Labels(editedEffect, slot).Upper);
+                                EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Upper);
                                 ImGui.SetNextItemWidth(100);
                                 if (ImGui.InputInt($"##Magic Effect Data Lower ({effectsTableVerticalHeaders[i]})",
                                         ref currentMagicEffectDataLower,
@@ -1328,7 +1328,7 @@ class CardEditorWindow : IImGuiWindow
                                         (ushort)currentMagicEffectDataLower;
                                 }
                                 ImGui.SameLine();
-                                ImGui.Text(EffectParameterInfo.Labels(editedEffect, slot).Lower);
+                                EffectParameterLabel(EffectParameterInfo.Labels(editedEffect, slot).Lower);
                                 break;
                             }
                         }
@@ -1346,6 +1346,19 @@ class CardEditorWindow : IImGuiWindow
             ImGui.EndTabBar();
         }
 
+    }
+
+    /// <summary>Extra Data label, orange when its meaning is unknown or the value is untested</summary>
+    static void EffectParameterLabel(string label)
+    {
+        if (EffectParameterInfo.IsUncertain(label))
+        {
+            ImGui.TextColored(new GuiColour(Color.Orange).value, label);
+        }
+        else
+        {
+            ImGui.Text(label);
+        }
     }
 
     /// <summary>The slot a magic table entry is read for, from the first non-monster card that uses it</summary>

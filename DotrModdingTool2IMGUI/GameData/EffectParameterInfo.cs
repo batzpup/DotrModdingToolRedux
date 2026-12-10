@@ -316,10 +316,19 @@ public static class EffectParameterInfo
         return ($"{d.UpperName}: {d.UpperValue}", $"{d.LowerName}: {d.LowerValue}");
     }
 
+    const string UnknownMark = "(unknown)";
+    const string UntestedMark = "untested value";
+
+    /// <summary>The label has no confirmed meaning (unknown parameter or untested value), so the editor highlights it</summary>
+    public static bool IsUncertain(string label)
+    {
+        return label.Contains(UnknownMark) || label.Contains(UntestedMark, StringComparison.OrdinalIgnoreCase);
+    }
+
     static string Name(Param p, string side)
     {
         return p.Role switch {
-            Role.Unknown => $"{side} (unknown)",
+            Role.Unknown => $"{side} {UnknownMark}",
             Role.Unused => side,
             _ => p.Name
         };
@@ -370,12 +379,12 @@ public static class EffectParameterInfo
             Role.Face => value switch {
                 0 => "face-down",
                 1 => "face-up",
-                _ => "untested value"
+                _ => UntestedMark
             },
             Role.Position => value switch {
                 0 => "attack",
                 1 => "defense",
-                _ => "untested value"
+                _ => UntestedMark
             },
             Role.SummoningPower => value >= 12 ? "maximum" : "",
             _ => ""
