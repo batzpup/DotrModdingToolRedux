@@ -111,7 +111,7 @@ public enum SearchMode : byte
     // 0x37: dragons with ATK <= parameter (Time Wizard)
     DragonsWithAttackLessOrEqual = 0x37,
     // 0x38: own leader monster type == parameter (Arsenal Bug)
-    LeaderMonsterType = 0x38,
+    LeaderKind = 0x38,
     MonstersWithDefenseGreaterOrEqual = 0x39,
     MonstersWithDefenseLessOrEqual = 0x3A,
     Immortal = 0x3B,
