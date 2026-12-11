@@ -316,12 +316,32 @@ public static class EffectTextGenerator
         return Finish(prefix.Length > 0 ? prefix + LowerFirst(sentence) : sentence);
     }
 
+    /// <summary>Full-trap ids whose target is hardcoded by the trigger site; null = use the normal sentence.</summary>
+    static string? FullTrapSentence(EffectId id)
+    {
+        return id switch {
+            // Ta_FinishMove 0x249808 -> cmd 36 (0x26B6C4): the mover, unless immune (0x272330)
+            EffectId.Destruction => "When an enemy monster finishes a move, destroys it (immune monsters are unaffected)",
+            // Ta_IsTrapBInDecideOperation 0x26B0E0 -> cmd 47 flag 0: clears isShowingDefense/isInDefense (0x275C60)
+            EffectId.ShiftPosition => "When an enemy monster in defense position acts, shifts it to attack position",
+            // 0x26B004 -> cmd 47 flag 1: Ta_SetUnitCurseRest(unit, 0xFF) (0x275C40)
+            EffectId.GorgonsEye => "When an enemy monster in defense position acts, spellbinds it permanently",
+            _ => null
+        };
+    }
+
     static string Sentence(Ctx c)
     {
         string t = Target(c, true);
         string tNoArea = Target(c, false);
         int lo = c.Lo;
         int hi = c.Hi;
+
+        // Full traps never read Target/Scope/Extra Data: the trigger and the unit it hits are hardcoded per id
+        if (c.Slot == Slot.FullTrap && FullTrapSentence(c.Id) is { } trap)
+        {
+            return trap;
+        }
 
         switch (c.Id)
         {
