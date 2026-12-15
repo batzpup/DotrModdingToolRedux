@@ -125,39 +125,47 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
         DiffResult result = new DiffResult { Name = "Custom Patches" };
         List<string> diffs = new();
         List<string> normalDiffs = new();
-        ChangelogManager.Check("  AI Double Tap", oldSnapshot.bAiDoubleTap, currentSnapshot.bAiDoubleTap, normalDiffs);
-        ChangelogManager.Check("  Fast Intro", oldSnapshot.bFastIntro, currentSnapshot.bFastIntro, normalDiffs);
-        ChangelogManager.Check("  User Toggled Fast Intro", oldSnapshot.bUserToggledFastIntro, currentSnapshot.bUserToggledFastIntro, normalDiffs);
-        ChangelogManager.Check("  Unlock Fusions", oldSnapshot.bUnlockFusions, currentSnapshot.bUnlockFusions, normalDiffs);
+        
+        // Reorganize Game Mechanics
+        // General
+        ChangelogManager.Check("  Fast Intro :", oldSnapshot.bFastIntro, currentSnapshot.bFastIntro, normalDiffs);
+        ChangelogManager.Check("  User Toggled Fast Intro :", oldSnapshot.bUserToggledFastIntro, currentSnapshot.bUserToggledFastIntro, normalDiffs);
+        ChangelogManager.Check("  All Custom Duels :", oldSnapshot.bAllCustomDuels, currentSnapshot.bAllCustomDuels, normalDiffs);
+        // Duel
+        ChangelogManager.Check("  Change LP cap :", oldSnapshot.bLpCap, currentSnapshot.bLpCap, normalDiffs);
+        ChangelogManager.Check("  LP cap :", oldSnapshot.lpCap, currentSnapshot.lpCap, normalDiffs);
+        ChangelogManager.Check("  Force side going first", oldSnapshot.bSideToGoFirst, currentSnapshot.bSideToGoFirst, normalDiffs);
+        ChangelogManager.Check("  Side to go first", GameplayPatchesWindow.sideStrings[oldSnapshot.currentSideToGoFirst], GameplayPatchesWindow.sideStrings[currentSnapshot.currentSideToGoFirst], normalDiffs);
+        ChangelogManager.Check("  Allow Spell Fusion :", oldSnapshot.bUnlockFusions, currentSnapshot.bUnlockFusions, normalDiffs);
+        ChangelogManager.Check("  Change Terrain buff :", oldSnapshot.bTerrainBuff, currentSnapshot.bTerrainBuff, normalDiffs);
+        ChangelogManager.Check("  Terrain buff amount :", oldSnapshot.terrainBuffAmount, currentSnapshot.terrainBuffAmount, normalDiffs);
+        /* Exodia from Hand ? Invert Monster Battle Setting ? More to come */
+        // Deck
+        ChangelogManager.Check("  Nine Card Limit", oldSnapshot.bMaxCardLimitInDeck, currentSnapshot.bMaxCardLimitInDeck, normalDiffs);
+        ChangelogManager.Check("  Max card limit per deck", oldSnapshot.maxCardInDeck, currentSnapshot.maxCardInDeck, normalDiffs);
+        /* Check */
+        // Leader
+        ChangelogManager.Check("  All Kinds Extra Slots", oldSnapshot.bAllKindsExtraSlots, currentSnapshot.bAllKindsExtraSlots, normalDiffs);
+        ChangelogManager.Check("  Remove EXP Loss", oldSnapshot.bRemoveExpLoss, currentSnapshot.bRemoveExpLoss, normalDiffs);
+        ChangelogManager.Check("  Change Leader Recovery", oldSnapshot.bDeckLeaderRecovery, currentSnapshot.bDeckLeaderRecovery, normalDiffs);
+        ChangelogManager.Check("  Leader Recovery amount", oldSnapshot.leaderRecovery, currentSnapshot.leaderRecovery, normalDiffs);
+        ChangelogManager.Check("  Toon Leader Land Change", oldSnapshot.bToonLeaderLandChange, currentSnapshot.bToonLeaderLandChange, normalDiffs);
+        // Slots
+        ChangelogManager.Check("  Remove Slot RNG", oldSnapshot.bRemoveSlotRng, currentSnapshot.bRemoveSlotRng, normalDiffs);
+        // Campaign
+        ChangelogManager.Check("  Force New Game side", oldSnapshot.bForceNewStartSide, currentSnapshot.bForceNewStartSide, normalDiffs);
+        ChangelogManager.Check("  New Game side", GameplayPatchesWindow.sideStrings[oldSnapshot.forceSideIndex], GameplayPatchesWindow.sideStrings[currentSnapshot.forceSideIndex], normalDiffs);
+        ChangelogManager.Check("  Current DC Rule", GameplayPatchesWindow.RuleList[oldSnapshot.CurrentRule], GameplayPatchesWindow.RuleList[currentSnapshot.CurrentRule], normalDiffs);
+        ChangelogManager.Check("  Change Reincarnation amount", oldSnapshot.bReincarnationCount, currentSnapshot.bReincarnationCount, normalDiffs);
+        ChangelogManager.Check("  Reincarnation amount", oldSnapshot.reincarnationCount, currentSnapshot.reincarnationCount, normalDiffs);
+        ChangelogManager.Check("  Keep Reincarnated Card", oldSnapshot.bKeepReincarnatedCard, currentSnapshot.bKeepReincarnatedCard, normalDiffs);
+        // Camera
         ChangelogManager.Check("  Camera Fix", oldSnapshot.bCameraFix, currentSnapshot.bCameraFix, normalDiffs);
         ChangelogManager.Check("  Expanded Zoom", oldSnapshot.bExpandedZoom, currentSnapshot.bExpandedZoom, normalDiffs);
-        ChangelogManager.Check("  Remove EXP Loss", oldSnapshot.bRemoveExpLoss, currentSnapshot.bRemoveExpLoss, normalDiffs);
-        ChangelogManager.Check("  Remove Slot RNG", oldSnapshot.bRemoveSlotRng, currentSnapshot.bRemoveSlotRng, normalDiffs);
-        ChangelogManager.Check("  All Custom Duels", oldSnapshot.bAllCustomDuels, currentSnapshot.bAllCustomDuels, normalDiffs);
-        ChangelogManager.Check("  Keep Reincarnated Card", oldSnapshot.bKeepReincarnatedCard, currentSnapshot.bKeepReincarnatedCard, normalDiffs);
-        ChangelogManager.Check("  Nine Card Limit", oldSnapshot.bMaxCardLimitInDeck, currentSnapshot.bMaxCardLimitInDeck, normalDiffs);
-        ChangelogManager.Check("  Toon Leader Land Change", oldSnapshot.bToonLeaderLandChange, currentSnapshot.bToonLeaderLandChange, normalDiffs);
-        ChangelogManager.Check("  All Kinds Extra Slots", oldSnapshot.bAllKindsExtraSlots, currentSnapshot.bAllKindsExtraSlots, normalDiffs);
+        // Music
         ChangelogManager.Check("  Save Music", oldSnapshot.bSaveMusic, currentSnapshot.bSaveMusic, normalDiffs);
-        ChangelogManager.Check("  Current DC Rule", GameplayPatchesWindow.RuleList[oldSnapshot.CurrentRule], GameplayPatchesWindow.RuleList[currentSnapshot.CurrentRule], normalDiffs);
-        ChangelogManager.Check("  Force side first", oldSnapshot.bSideToGoFirst, currentSnapshot.bSideToGoFirst, normalDiffs);
-        ChangelogManager.Check("  Side to go first", GameplayPatchesWindow.sideStrings[oldSnapshot.currentSideToGoFirst], GameplayPatchesWindow.sideStrings[currentSnapshot.currentSideToGoFirst], normalDiffs);
-        ChangelogManager.Check("  new game force side", oldSnapshot.bForceNewStartSide, currentSnapshot.bForceNewStartSide, normalDiffs);
-        ChangelogManager.Check("  New game side", GameplayPatchesWindow.sideStrings[oldSnapshot.forceSideIndex], GameplayPatchesWindow.sideStrings[currentSnapshot.forceSideIndex], normalDiffs);
-
-        ChangelogManager.Check("  Change LP cap", oldSnapshot.bLpCap, currentSnapshot.bLpCap, normalDiffs);
-        ChangelogManager.Check("  LP cap", oldSnapshot.lpCap, currentSnapshot.lpCap, normalDiffs);
-
-        ChangelogManager.Check("  Change reincarnation amount", oldSnapshot.bReincarnationCount, currentSnapshot.bReincarnationCount, normalDiffs);
-        ChangelogManager.Check("  reincarnation amount", oldSnapshot.reincarnationCount, currentSnapshot.reincarnationCount, normalDiffs);
-
-        ChangelogManager.Check("  Change terrain buff", oldSnapshot.bTerrainBuff, currentSnapshot.bTerrainBuff, normalDiffs);
-        ChangelogManager.Check("  Terrain buff amount", oldSnapshot.terrainBuffAmount, currentSnapshot.terrainBuffAmount, normalDiffs);
-
-        ChangelogManager.Check("  Change DL Recovery", oldSnapshot.bDeckLeaderRecovery, currentSnapshot.bDeckLeaderRecovery, normalDiffs);
-        ChangelogManager.Check("  DL recovery amount", oldSnapshot.leaderRecovery, currentSnapshot.leaderRecovery, normalDiffs);
-
-
+        
+        // Custom Resources
         //Reflection bullshit, coz im lazy, maybe change later for each field
         for (int i = 0; i < 21; i++)
         {
@@ -172,18 +180,18 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
                 ChangelogManager.Check($"  Change white {fieldInfo.Name} ", oldWhiteValue, newWhiteValue, normalDiffs);
             }
         }
-
-        ChangelogManager.Check("  Max card limit per deck", oldSnapshot.maxCardInDeck, currentSnapshot.maxCardInDeck, normalDiffs);
-
+        
         if (normalDiffs.Count > 0)
         {
             diffs.Add("Basic patches");
             diffs.AddRange(normalDiffs);
             diffs.Add("\n");
         }
-        //Ai patches
+        
+        // AI patches
         List<string> AiDiffs = new();
-        ChangelogManager.Check("  Fix Darkhole", oldSnapshot.bFixDarkHole, currentSnapshot.bFixDarkHole, AiDiffs);
+        ChangelogManager.Check("  AI Double Tap", oldSnapshot.bAiDoubleTap, currentSnapshot.bAiDoubleTap, AiDiffs);
+        ChangelogManager.Check("  Fix Dark Hole", oldSnapshot.bFixDarkHole, currentSnapshot.bFixDarkHole, AiDiffs);
         ChangelogManager.Check("  Mai Feather Duster", oldSnapshot.bMaiFeatherDuster, currentSnapshot.bMaiFeatherDuster, AiDiffs);
         ChangelogManager.Check("  Fix Get Max AP List", oldSnapshot.bFixGetMaxApList, currentSnapshot.bFixGetMaxApList, AiDiffs);
         ChangelogManager.Check("  Mako Heavy Storm", oldSnapshot.bMakoHeavyStorm, currentSnapshot.bMakoHeavyStorm, AiDiffs);
@@ -199,9 +207,8 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
             diffs.AddRange(AiDiffs);
             diffs.Add("\n");
         }
-
-
-
+        
+        // Rank EXP
         if (!oldSnapshot.rankExp.SequenceEqual(currentSnapshot.rankExp))
         {
             List<string> rankDiffs = new();
@@ -218,6 +225,7 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
             }
         }
 
+        // Custom Slot Rares
         List<string> specialSlotDiffs = new();
         if (!oldSnapshot.SpecialThreeInARows.SequenceEqual(currentSnapshot.SpecialThreeInARows) || oldSnapshot.SpecialSlotRewards.SequenceEqual(currentSnapshot.SpecialSlotRewards))
         {
@@ -250,8 +258,7 @@ public class CustomPatchDiff : IDiffChecker<CustomPatchSnapshot>
             }
 
         }
-
-
+        
         if (diffs.Count > 0)
         {
             foreach (var diff in diffs)

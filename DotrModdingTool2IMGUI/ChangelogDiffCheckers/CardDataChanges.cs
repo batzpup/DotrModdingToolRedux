@@ -17,8 +17,8 @@ public class CardDataDiffChecker : IDiffChecker<CardConstSnapshot>
             if (oldSnapshot.Names[i].Current != currentSnapshot.Names[i].Current)
             {
                 diffs.Add("Name changes:");
-                diffs.Add($"  original name: {oldSnapshot.Names[i].Default}");
-                diffs.Add($"  name: {oldSnapshot.Names[i].Current} -> {currentSnapshot.Names[i].Current}");
+                diffs.Add($"  Original name: {oldSnapshot.Names[i].Default}");
+                diffs.Add($"  Name: {oldSnapshot.Names[i].Current} -> {currentSnapshot.Names[i].Current}");
             }
             if (!oldCard.Bytes.SequenceEqual(currentCard.Bytes))
             {
@@ -125,17 +125,53 @@ public class CardDataDiffChecker : IDiffChecker<CardConstSnapshot>
                     }
                     else
                     {
-                        currentEffectName = Effects.MonsterEffectOwners.ElementAt(currentCard.EffectId).Value.Current;
+                        try
+                        {
+                            currentEffectName = Effects.MonsterEffectOwners.ElementAt(currentCard.EffectId).Value.Current;
+                        }
+                        catch (ArgumentOutOfRangeException)
+                        {
+                            // Effect that does not map to a Vanilla card
+                            currentEffectName = "Custom";
+                        }
                     }
+                    
                     ChangelogManager.Check("  Effect ID:", oldEffectName, currentEffectName, effectDiffs);
 
-                    ChangelogManager.Check("  Toon:", oldSnapshot.MonsterEnchants[i].Flags[49], currentSnapshot.MonsterEnchants[i].Flags[49], effectDiffs
-                    );
+                    ChangelogManager.Check("  Toon:", oldSnapshot.MonsterEnchants[i].Flags[49], currentSnapshot.MonsterEnchants[i].Flags[49], effectDiffs);
                 }
                 else
                 {
                     ChangelogManager.Check("  Effect Type:", oldCard.CardColor, currentCard.CardColor, effectDiffs);
-                    ChangelogManager.Check("  Effect ID:", Effects.NonMonsterOwners.ElementAt(oldCard.EffectId).Value.Current, Effects.NonMonsterOwners.ElementAt(currentCard.EffectId).Value.Current,effectDiffs);
+
+                    try
+                    {
+                        ChangelogManager.Check("  Effect ID:",
+                            Effects.NonMonsterOwners.ElementAt(oldCard.EffectId).Value.Current,
+                            Effects.NonMonsterOwners.ElementAt(currentCard.EffectId).Value.Current,effectDiffs);
+                    }
+                    catch (ArgumentOutOfRangeException)
+                    {
+                        // New Snapshot does not map to a Vanilla card
+                        try
+                        {
+                            ChangelogManager.Check("  Effect ID:",
+                                Effects.NonMonsterOwners.ElementAt(oldCard.EffectId).Value.Current,
+                                "Custom", effectDiffs);
+                        }
+                        catch (ArgumentOutOfRangeException)
+                        {
+                            // Old Snapshot does not map to a Vanilla card either
+                            /* Here, our only two options are flagging everything, or nothing at all.
+                             * Flagging everything may skip Saving optimization when there's no actual change.
+                             * Flagging nothing may silence actual modifications in Custom content.
+                             * If someone actually made it here, they likely can change custom effects again.
+                             * Therefore, going for Option 1. */
+                            effectDiffs.Add("  Effect ID: Custom → Custom");
+                        }
+
+                    }
+
                 }
             }
             else

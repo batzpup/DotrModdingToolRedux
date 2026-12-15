@@ -31,11 +31,22 @@ public class CardConstant
             return List.FindAll(constant => monsterTypes.Contains(constant.CardColor)).ToList<CardConstant>();
         }
     }
+    
+    public static List<CardConstant> Spells
+    {
+        get
+        {
+            CardColourType[] spellTypes = { CardColourType.Magic, CardColourType.Trap, CardColourType.Ritual };
+            return List.FindAll(constant => spellTypes.Contains(constant.CardColor)).ToList<CardConstant>();
+        }
+    }
 
+    /* Unused ; Boost Glitch Fix aware
     public static List<CardConstant> NonEquips
     {
-        get { return List.FindAll(cardConstant => cardConstant._cardKind.Id != 64); }
+        get { return List.FindAll(cardConstant => cardConstant._cardKind.Id / 32 != 2); }
     }
+    */
 
     public static byte[] AllBytes
     {
@@ -152,25 +163,26 @@ public class CardConstant
 
     public void setCardColor()
     {
-        if (EffectId == 65535)
+        // Card Pool Modding and Boost Glitch Fix aware
+        if      (CardKind.Id / 32 == 0 && EffectId == 65535)     // Monster with the 'No Effect' ID
         {
             _cardColourType = CardColourType.NormalMonster;
         }
-        else if (CardKind.Id < 32)
+        else if (CardKind.Id / 32 == 0)                          // Monster with an actual Effect ID
         {
             _cardColourType = CardColourType.EffectMonster;
         }
-        else if (CardKind.Id == 96 || this.CardKind.Id == 128)
+        else if (CardKind.Id / 32 == 1 || CardKind.Id / 32 == 2) // Magic or Powerup
+        {
+            _cardColourType = CardColourType.Magic;
+        }
+        else if (CardKind.Id / 32 == 3 || CardKind.Id / 32 == 4) // Trap (Limited or Full)
         {
             _cardColourType = CardColourType.Trap;
         }
-        else if (CardKind.Id == 160)
+        else                                                     // 5 : Ritual ; 6 and 7 are invalid and trivial
         {
             _cardColourType = CardColourType.Ritual;
-        }
-        else
-        {
-            _cardColourType = CardColourType.Magic;
         }
     }
 

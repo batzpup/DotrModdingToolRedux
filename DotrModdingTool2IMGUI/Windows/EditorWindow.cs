@@ -423,11 +423,20 @@ public class EditorWindow
                             string changelogText =
                                 ChangelogManager.FormatResultsAsString(ChangelogManager.CompareAll());
                             Console.WriteLine("Passed Comparison");
-                            File.WriteAllText($"Logs/Changelog_{ChangelogManager.NewSnapshot.SnapshotHash}-{ChangelogManager.OldSnapshot.SnapshotHash}.txt",
+                            
+                            // File names : New Snapshot first, so logs for one same mod show together in Explorers.
+                            /* Note : Old Hash will be missing if Opened with AutoChangelog on, even if it is then turned off.
+                               This happens because MD5 calculation is async while Old Snapshot assignment is instant.
+                               I think it's good like this though - you DO want to know whether Old is Auto or Manual. */
+                            string changelogHash1 = ChangelogManager.NewSnapshot.SnapshotHash;
+                            string changelogHash2 = ChangelogManager.OldSnapshot.SnapshotHash;
+                            if (changelogHash2 == String.Empty) {changelogHash2 = "(AutoChangelog)";}
+                            
+                            File.WriteAllText($"Logs/Changelog_{changelogHash1}-{changelogHash2}.txt",
                                 changelogText);
                             _modalPopup.Show("Changelog saved in Logs :\n" +
-                                             ChangelogManager.NewSnapshot.SnapshotHash + "\nfrom " +
-                                             ChangelogManager.OldSnapshot.SnapshotHash, "Changelog");
+                                             changelogHash1 + "\nfrom " +
+                                             changelogHash2, "Changelog");
                         }
                     }
                     if (ImGui.IsItemHovered())
@@ -1122,7 +1131,16 @@ public class EditorWindow
             DataAccess.Instance.GetMd5Hash();
             ChangelogManager.NewSnapshot = new ModSnapshot();
             string changelogText = ChangelogManager.FormatResultsAsString(ChangelogManager.CompareAll());
-            File.WriteAllText($"Logs/Changelog_{DataAccess.Instance.CurrentHash}.txt", changelogText);
+            /* File names : CurrentHash first, so logs for one same mod show together in Explorers ;
+               Default Old Snapshot Hash to (AutoChangelog), even if it exists, so we KNOW it's Auto.
+               See Manual Changelogs above. (Ctrl-F 'File names :' to scroll up.)
+               That should not result in user mismanagement, as Old Snapshot Hash only actually exists
+               if manually Taking an Old Snapshot after Opening, which remains legit behavior.
+               That should not result in file conflicts either, since Saving should change the MD5 ;
+               MD5 conflicts are out-of-scope, including in Manual Changelogs. */
+            string changelogHash1 = DataAccess.Instance.CurrentHash;
+            string changelogHash2 = "(AutoChangelog)";
+            File.WriteAllText($"Logs/Changelog_{changelogHash1}-{changelogHash2}.txt", changelogText);
         }
         else
         {

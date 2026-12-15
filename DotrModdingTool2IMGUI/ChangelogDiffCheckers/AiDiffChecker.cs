@@ -4,7 +4,7 @@ class AiDiffChecker : IDiffChecker<AiSnapshot>
 {
     public DiffResult CompareSnapshots(AiSnapshot oldSnapshot, AiSnapshot currentSnapshot)
     {
-        DiffResult result = new DiffResult { Name = "Ai Changes" };
+        DiffResult result = new DiffResult { Name = "AI Changes" };
         for (var i = 0; i < oldSnapshot.AiIds.Count; i++)
         {
             int oldAi = oldSnapshot.AiIds[i];

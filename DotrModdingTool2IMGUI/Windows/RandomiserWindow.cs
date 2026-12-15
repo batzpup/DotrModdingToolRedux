@@ -730,7 +730,7 @@ public class RandomiserWindow : IImGuiWindow
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Randomises what equips will work");
         if (randomiseEquip)
         {
-            ImGui.SliderInt("% Chance (for each Power-up)", ref EquipPercentChance, 0, 100);
+            if (ImGui.SliderInt("% Chance (for each Power-up)", ref EquipPercentChance, 0, 100))
             {
             }
         }
@@ -836,7 +836,7 @@ SD:   5000");
         ImGui.Separator();
 
         ImGui.Checkbox("Randomise Monster Effects", ref randomiseMonsterEffects);
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(@"Gives Monsters a % chance to get assigned a random monster effect. ");
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(@"Gives Monsters a %% chance to get assigned a random monster effect"); // Somehow '%' needs escaping in Tooltips, but not in Sliders
         if (randomiseMonsterEffects)
         {
             ImGui.SliderInt("% Chance (Random Monster Effect)", ref randomEffectChance, 1, 100);

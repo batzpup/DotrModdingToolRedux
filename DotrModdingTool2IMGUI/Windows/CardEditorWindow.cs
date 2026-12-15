@@ -61,7 +61,9 @@ class CardEditorWindow : IImGuiWindow
     bool showEditEffectWarning = true;
 
     string currentMonsterEffectText = String.Empty;
+    string currentSpellEffectText = String.Empty;
     bool showMonsterEditNote = true;
+    bool showSpellEditNote = true;
 
     private int? scrollToIndex;
 
@@ -850,14 +852,23 @@ class CardEditorWindow : IImGuiWindow
 
             }
         }
+        
+        // Edit Effects
+        // Always calling Begin/End Disabled. See EditorWindow.
+        // Also moving here, as "View Card Effects" actually could change effects, regardless of settings.
+        // Note Disabled content still shows, so it does now default to a locked VIEW for Card Effects.
+        ImGui.BeginDisabled(!allowEffectEditing);
+        
         if (ImGui.BeginTabBar("EffectTabBar", ImGuiTabBarFlags.None))
         {
-            if (ImGui.BeginTabItem("View Card Effects"))
+            if (ImGui.BeginTabItem("Card Effects"))
             {
                 if (currentCardConst.CardKind.Id / 32 != 0) // Card pool modding and Boost Glitch Fix aware
                 {
-                    ImGui.Text($"Original effect ({Effects.NonMonsterOwners.ElementAt(magicEffectTableEditorIndex)})");
-                    ImGui.Text($"Magic Effect Id: {currentCardConst.EffectId}");
+                    ImGui.Text($"Spell Effect ID : {currentCardConst.EffectId}");
+                    ImGui.Text($"Vanilla Effect : [{Effects.NonMonsterOwners.ElementAt(currentCardConst.EffectId).Key}]" +
+                                                       $" {Effects.NonMonsterOwners.ElementAt(currentCardConst.EffectId).Value.Current}");
+                    
                     for (int j = 0; j < effectsTableHorizontalHeaders.Length; j++)
                     {
                         if (ImGui.BeginTable(effectsTableHorizontalHeaders[j], 1, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
@@ -897,16 +908,7 @@ class CardEditorWindow : IImGuiWindow
                 }
                 else
                 {
-                    if (currentCardConst.EffectId != 65535)
-                    {
-                        ImGui.Text($"Original effect ({Effects.MonsterEffectOwners.ElementAt(currentCardConst.EffectId).Value.Current})");
-                    }
-                    else
-                    {
-                        ImGui.Text($"Original effect (no effect)");
-                    }
-
-                    ImGui.Text($"Monster Effect Id:");
+                    ImGui.Text($"Monster Effect ID :");
                     ImGui.SameLine();
                     int effectId = currentCardConst.EffectId;
 
@@ -917,6 +919,7 @@ class CardEditorWindow : IImGuiWindow
                         {
                             foreach (var selectedCard in selectedCards)
                             {
+                                // 65535 as a Card Modding Pool aware option right between 255 and 0
                                 if (effectId == 65536)
                                 {
                                     effectId = 0;
@@ -928,7 +931,7 @@ class CardEditorWindow : IImGuiWindow
                                 }
                                 else if (effectId == 65534)
                                 {
-                                    effectId = 255;
+                                    effectId = (Effects.MonsterEffectsList.Count - 1);
                                 }
                                 else if (effectId >= Effects.MonsterEffectsList.Count)
                                 {
@@ -940,7 +943,17 @@ class CardEditorWindow : IImGuiWindow
                             }
                         }
                     });
-
+                    
+                    if (currentCardConst.EffectId != 65535)
+                    {
+                        ImGui.Text($"Vanilla Effect : [{Effects.MonsterEffectOwners.ElementAt(currentCardConst.EffectId).Key}]" +
+                                   $" {Effects.MonsterEffectOwners.ElementAt(currentCardConst.EffectId).Value.Current}");
+                    }
+                    else
+                    {
+                        ImGui.Text($"Vanilla Effect : No Effect");
+                    }
+                    
                     for (int j = 0; j < effectsTableHorizontalHeaders.Length; j++)
                     {
                         if (ImGui.BeginTable(effectsTableHorizontalHeaders[j], 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
@@ -984,14 +997,9 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.EndTabItem();
 
             }
-            if (!allowEffectEditing)
-            {
-                ImGui.BeginDisabled();
-            }
 
 
-
-            if (ImGui.BeginTabItem("Edit Monster Effect Table"))
+            if (ImGui.BeginTabItem("Monster Table"))
             {
                 if (currentMonsterEffectText == String.Empty)
                 {
@@ -1007,24 +1015,20 @@ class CardEditorWindow : IImGuiWindow
                 }
 
 
-
-
-                ImGui.Separator();
-
                 ImGui.Checkbox("Show note", ref showMonsterEditNote);
-
                 if (showMonsterEditNote)
                 {
-
                     ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
                     ImGui.TextWrapped(
                         "Note:\nThis changes all monster cards that reference this id, you cannot change an individual monster effect you must change the effect in this table and then change the effect id on the monster to match the effect you want");
                     ImGui.PopStyleColor();
                 }
-                ImGui.Text($"Original: ({Effects.MonsterEffectOwners.ElementAt(monsterEffectTableEditorIndex).Value.Current})");
+                ImGui.Separator();
+                
+                ImGui.Text("Monster Effect ID : ");
+                ImGui.SameLine();
                 ImGui.SetNextItemWidth(200);
-
-                if (ImGui.InputInt("Current monster effect index", ref monsterEffectTableEditorIndex))
+                if (ImGui.InputInt("##MonsterEffectID", ref monsterEffectTableEditorIndex))
                 {
                     if (monsterEffectTableEditorIndex < 0)
                     {
@@ -1041,11 +1045,14 @@ class CardEditorWindow : IImGuiWindow
                             currentMonsterEffectText = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + monster.Index];
                             break;
                         }
-
                     }
                 }
-                ImGui.Text("Current Text:");
+                ImGui.Text($"Vanilla Card : [{Effects.MonsterEffectOwners.ElementAt(monsterEffectTableEditorIndex).Key}]" +
+                           $" {Effects.MonsterEffectOwners.ElementAt(monsterEffectTableEditorIndex).Value}");
+                
+                ImGui.Text("Current Effect String :");
                 ImGui.Text(currentMonsterEffectText);
+                
                 for (int monsterEffectIndex = 0; monsterEffectIndex < 5; monsterEffectIndex++)
                 {
                     currentMonsterEffectDataUpper[monsterEffectIndex] = (int)Effects.MonsterEffectsList[monsterEffectTableEditorIndex]
@@ -1162,21 +1169,28 @@ class CardEditorWindow : IImGuiWindow
             }
 
 
-            if (ImGui.BeginTabItem("Edit Magic Effect Table"))
+            if (ImGui.BeginTabItem("Spell Table"))
             {
-                ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
-                ImGui.TextWrapped(
-                    "Note:\nThis changes all magic cards that reference this id, you cannot change an individual magic effect you must change the effect in this table and then change the effect id on the card to match the effect you want");
-                ImGui.PopStyleColor();
-                ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.CornflowerBlue).value);
-                ImGui.TextWrapped(
-                    "Second Note:\nRitual card materials are hardcoded there is no support for changing them at the moment just the resulting monster");
-                ImGui.PopStyleColor();
+                ImGui.Checkbox("Show note", ref showSpellEditNote);
+                if (showSpellEditNote)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
+                    ImGui.TextWrapped(
+                        "Note:\nThis changes all magic cards that reference this id, you cannot change an individual magic effect you must change the effect in this table and then change the effect id on the card to match the effect you want");
+                    ImGui.PopStyleColor();
+                    
+                    ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.CornflowerBlue).value);
+                    ImGui.TextWrapped(
+                        "Second Note:\nRitual card materials are hardcoded there is no support for changing them at the moment just the resulting monster");
+                    ImGui.PopStyleColor();
+                }
+                
                 ImGui.Separator();
 
-                ImGui.Text($"Original: ({Effects.NonMonsterOwners.ElementAt(magicEffectTableEditorIndex)})");
+                ImGui.Text("Spell Effect ID : ");
+                ImGui.SameLine();
                 ImGui.SetNextItemWidth(200);
-                if (ImGui.InputInt("Current Magic effect index", ref magicEffectTableEditorIndex))
+                if (ImGui.InputInt("##SpellEffectID", ref magicEffectTableEditorIndex))
                 {
                     if (magicEffectTableEditorIndex < 0)
                     {
@@ -1186,7 +1200,21 @@ class CardEditorWindow : IImGuiWindow
                     {
                         magicEffectTableEditorIndex = 0;
                     }
+                    foreach (var spell in CardConstant.Spells)
+                    {
+                        if (spell.EffectId == magicEffectTableEditorIndex)
+                        {
+                            currentSpellEffectText = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + spell.Index];
+                            break;
+                        }
+                    }
                 }
+                ImGui.Text($"Vanilla Card : [{Effects.NonMonsterOwners.ElementAt(magicEffectTableEditorIndex).Key}]" +
+                           $" {Effects.NonMonsterOwners.ElementAt(magicEffectTableEditorIndex).Value}");
+                
+                ImGui.Text("Current Effect String :");
+                ImGui.Text(currentSpellEffectText);
+                
                 currentMagicEffectId = (int)Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].EffectId;
                 currentMagicEffectSearchMode = (int)Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchMode;
                 currentMagicEffectSearchModeTargeting = (int)Effects.NonMonsterEffectsList[magicEffectTableEditorIndex].SearchModeTargeting;
@@ -1283,10 +1311,8 @@ class CardEditorWindow : IImGuiWindow
                 }
                 ImGui.EndTabItem();
             }
-            if (!allowEffectEditing)
-            {
-                ImGui.EndDisabled();
-            }
+
+            ImGui.EndDisabled();
 
             ImGui.EndTabBar();
         }
