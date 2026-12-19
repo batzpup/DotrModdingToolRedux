@@ -4,17 +4,11 @@ using ImGui = ImGuiNET.ImGui;
 
 namespace DotrModdingTool2IMGUI;
 
-/// <summary>
-/// ImGui controls for the Unified Effects per-effect overrides (docs/unified-effects/phase2-design.md sections 3 to 7).
-/// Everything here is shown only while the Unified Effects patch is applied.
-/// </summary>
+
 public static class EffectOverridesEditor
 {
     static readonly string[] SlotNames = { "Attack", "Movement", "Nature", "Flip", "Destruction" };
-    const int FlipSlot = 3;
 
-    /// <summary>Sets the next item's width to a fraction of the space left on the line, like the rest of the tool
-    /// (GetContentRegionAvail), so it keeps its proportions at any window size or resolution.</summary>
     public static void SetItemWidthFraction(float fraction = 1f)
     {
         ImGui.SetNextItemWidth(Math.Max(ImGui.GetContentRegionAvail().X * fraction, 1f));
@@ -25,29 +19,11 @@ public static class EffectOverridesEditor
         return $"0x{id:X2} {(EffectId)id}";
     }
 
-    const int NatureSlot = 2;
-    /// <summary>Id byte of an empty slot (the whole record is 0xFF); always allowed.</summary>
     public const int NoEffectId = 0xFF;
     public const string NoneLabel = "None (no effect)";
 
-    const int DestructionSlot = 4;
     const int StealPermanent = 255;
 
-    /// <summary>Steal turns live in the Extra Data lower value's low byte (UE_StealTurns). Read for every steal: Flip
-    /// (native and bridged), Destruction and spells (Ta_Do_Magic). Not offered on Nature (user: not needed).</summary>
-    public static bool HasStealTurns(int slot, Effect effect)
-    {
-        return EffectCapabilities.UnifiedEffectsApplied && slot is DestructionSlot or FlipSlot && effect.EffectId == EffectId.RevoltOrSteal;
-    }
-
-    /// <summary>Steal turns on a magic/trap table row (spells resolve through Ta_Do_Magic).</summary>
-    public static bool HasMagicStealTurns(Effect effect)
-    {
-        return EffectCapabilities.UnifiedEffectsApplied && effect.EffectId == EffectId.RevoltOrSteal;
-    }
-
-    /// <summary>Steal turn count: 0/1 = vanilla (back at the next Standby), N = N of the stealer's turns, 255 = permanent.
-    /// Keeps the high byte of the lower value. Returns true when the value changed.</summary>
     public static bool DrawStealTurns(string id, Effect effect)
     {
         int turns = effect.EffectDataLower & 0xFF;
@@ -74,15 +50,10 @@ public static class EffectOverridesEditor
             effect.EffectDataLower = (ushort)((effect.EffectDataLower & 0xFF00) | turns);
         }
         ImGui.TextColored(new System.Numerics.Vector4(0.7f, 0.7f, 0.7f, 1f),
-            "0/1 = vanilla (returned at the next Standby). Destruction steals only; Flip/Nature steals stay vanilla.");
+            "0/1 = vanilla (returned at the next Standby).");
         return changed;
     }
 
-    /// <summary>
-    /// Effect id dropdown (D13) for a monster slot or a magic table row: lists only <paramref name="offered"/>, so no
-    /// invalid id can be entered. A stored id outside the list (vanilla data, older mods) stays selected and is marked;
-    /// it is never changed silently. Returns true when the user picked another id; the caller stores it.
-    /// </summary>
     public static bool DrawIdCombo(string label, IEnumerable<EffectId> offered, string where, bool allowNone, ref int currentId)
     {
         bool changed = false;
@@ -121,7 +92,6 @@ public static class EffectOverridesEditor
         return changed;
     }
 
-    /// <summary>Monster slot id dropdown: ids the game runs in that slot (vanilla, plus bridged ones with the patch).</summary>
     public static bool DrawSlotIdCombo(string label, int slot, ref int currentId)
     {
         EffectContext context = EffectCapabilities.FromMonsterSlot((MonsterEffects.MonsterEffectType)slot);
@@ -167,34 +137,50 @@ public static class EffectOverridesEditor
         }
     }
 
-    static void DrawEntry(string title, bool isMagic, int row, int slot, Effect effect)
+    static void DrawEntry(string title, bool isMagic, int row, EffectSlot slot, Effect effect)
     {
         (byte Cmd, string Name)[]? anims = EffectOverrides.AnimationChoices(effect.EffectId, effect.EffectDataUpper);
-        bool battleRelative = (byte)effect.SearchMode is 0x1A or 0x3D;
-        bool spell = !isMagic && slot == FlipSlot && EffectOverrides.IsSpellSemanticsId(effect.EffectId) && !battleRelative;
-        bool exclude = !isMagic && slot == FlipSlot &&
+        bool targetsNoCard = effect.SearchMode == SearchMode.NoneCardTarget;
+        bool spellSemanticsId = !isMagic && EffectOverrides.IsSpellSemanticsId(slot, effect.EffectId);
+        bool spell = spellSemanticsId && !targetsNoCard && !EffectTargets.Routes(slot, effect);
+        bool exclude = !isMagic && slot == EffectSlot.Flip &&
                        (spell || EffectCapabilities.GetSupport(EffectContext.MonsterFlip, effect) == EffectSupport.Handled &&
-                        ((byte)effect.EffectId is 0x04 or 0x1D or 0x20 or 0x21 or 0x22 or 0x27 or 0x28 or 0x49));
-        bool natureBridged = !isMagic && slot == NatureSlot && EffectCapabilities.IsBridged(EffectContext.MonsterNature, effect);
-        bool standbyClass = !isMagic && slot == NatureSlot && EffectCapabilities.UnifiedEffectsApplied &&
+                        Array.IndexOf(EffectOverrides.FlipExcludeSelfIds, effect.EffectId) >= 0);
+        bool natureBridged = !isMagic && EffectCapabilities.IsBridged(slot, effect.EffectId) && slot == EffectSlot.Nature;
+        bool standbyClass = !isMagic && slot == EffectSlot.Nature && EffectCapabilities.UnifiedEffectsApplied &&
                             EffectOverrides.IsNatureStatusId(effect.EffectId);
         exclude |= natureBridged || standbyClass;
         if (anims == null && !spell && !exclude)
         {
             return;
         }
-        EffectOverrideEntry entry = EffectOverrides.Find(isMagic, row, slot) ?? new EffectOverrideEntry { IsMagic = isMagic, Row = (byte)row, Slot = (byte)slot };
+        EffectOverrideEntry? existing = EffectOverrides.Find(isMagic, row, (int)slot);
+        EffectOverrideEntry entry = existing ?? new EffectOverrideEntry { IsMagic = isMagic, Row = (ushort)row, Slot = (byte)slot };
+        bool tableFull = existing == null && EffectOverrides.Entries.Count >= EffectOverrides.MaxEntries;
         ImGui.Text(title);
         ImGui.PushID($"override{isMagic}{row}{slot}");
+        if (tableFull)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.OrangeRed).value);
+            ImGui.TextWrapped($"The override table is full ({EffectOverrides.MaxEntries}/{EffectOverrides.MaxEntries}). Clear another override first.");
+            ImGui.PopStyleColor();
+        }
+        ImGui.BeginDisabled(tableFull);
         if (anims != null)
         {
             DrawAnimationCombo("Animation", entry, anims);
             DrawAnimationNote(entry);
         }
-        if (!isMagic && slot == FlipSlot && battleRelative && EffectOverrides.IsSpellSemanticsId(effect.EffectId))
+        if (spellSemanticsId && targetsNoCard)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Gray).value);
-            ImGui.TextWrapped("Resolve as spell is not offered: this effect targets the monster in the battle, which only the native flip code knows.");
+            ImGui.TextWrapped("Resolve as spell is not offered: this effect targets no card, so the native code runs it.");
+            ImGui.PopStyleColor();
+        }
+        if (!isMagic && EffectTargets.Routes(slot, effect))
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Gray).value);
+            ImGui.TextWrapped("Runs as the spell: the native code has no version of this target (Unified Effects).");
             ImGui.PopStyleColor();
         }
         if (spell)
@@ -207,15 +193,17 @@ public static class EffectOverridesEditor
         }
         if (standbyClass)
         {
-            bool value = entry.Class == 1;
+            bool value = entry.FiresEachStandby;
             if (ImGui.Checkbox("Fires each Standby (one-shot at the start of the owner's turn)", ref value))
             {
-                entry.Class = (byte)(value ? 1 : 0);
+                entry.FiresEachStandby = value;
             }
             ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Gray).value);
             ImGui.TextWrapped(value
                 ? "Resolved as a spell every Standby Phase of the owner while face-up, instead of the continuous effect."
-                : "Continuous effect, as in the vanilla game.");
+                : effect.EffectId == EffectId.SetSpellbindTimer
+                    ? "One-shot at the opponent's Standby Phase, as in the vanilla game."
+                    : "Continuous effect, as in the vanilla game.");
             ImGui.PopStyleColor();
         }
         if (exclude)
@@ -226,15 +214,13 @@ public static class EffectOverridesEditor
                 entry.ExcludeSelf = value;
             }
         }
+        ImGui.EndDisabled();
         ImGui.PopID();
-        if (!entry.IsDefault && EffectOverrides.Find(isMagic, row, slot) == null)
+        if (existing == null && !entry.IsDefault)
         {
-            if (EffectOverrides.Entries.Count < EffectOverrides.MaxEntries)
-            {
-                EffectOverrides.Entries.Add(entry);
-            }
+            EffectOverrides.Entries.Add(entry);
         }
-        else if (entry.IsDefault)
+        else if (existing is { IsDefault: true })
         {
             EffectOverrides.Prune();
         }
@@ -251,9 +237,9 @@ public static class EffectOverridesEditor
         ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Gray).value);
         ImGui.TextWrapped("Per effect row, shared by every card that uses it. Unticking the patch and saving deletes all overrides.");
         ImGui.PopStyleColor();
-        for (int slot = 0; slot < 5; slot++)
+        for (int slot = 0; slot < SlotNames.Length; slot++)
         {
-            DrawEntry(SlotNames[slot], false, row, slot, Effects.MonsterEffectsList[row].Effects[slot]);
+            DrawEntry(SlotNames[slot], false, row, (EffectSlot)slot, Effects.MonsterEffectsList[row].Effects[slot]);
         }
     }
 
@@ -265,6 +251,6 @@ public static class EffectOverridesEditor
         }
         ImGui.Separator();
         ImGui.Text($"Unified Effects overrides ({EffectOverrides.Entries.Count}/{EffectOverrides.MaxEntries} used)");
-        DrawEntry("Animation", true, row, 0, Effects.NonMonsterEffectsList[row]);
+        DrawEntry("Animation", true, row, EffectSlot.Attack, Effects.NonMonsterEffectsList[row]);
     }
 }

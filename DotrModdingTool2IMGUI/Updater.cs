@@ -25,7 +25,6 @@ public static class Updater
     static string downloadUrl;
     static string body;
     public static Action<bool, string?, bool> NeedsUpdate;
-    public static Action<string> UpdateCheckFailed;
 
     static readonly string LogDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Logs");
     static readonly string LogFile = Path.Combine(LogDirectory, "ModdingUpdaterCSLog.txt");
@@ -141,11 +140,6 @@ public static class Updater
         {
             Console.WriteLine($"Error checking for updates: {ex.Message}");
             LogToFile($"Error checking for updates: {ex.Message}");
-
-            string reason = ex.StatusCode is System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests
-                ? "GitHub rate limit reached (60 checks per hour). Try again later."
-                : ex.Message;
-            UpdateCheckFailed?.Invoke($"Couldn't check for updates.\n{reason}");
         }
     }
 

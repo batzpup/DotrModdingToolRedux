@@ -2515,7 +2515,7 @@ SD:   5000");
                     int index = cardConstant.Index + StringEditor.CardEffectTextOffsetStart;
                     if (RandomBoolIn100(randomEffectChance))
                     {
-                        cardConstant.EffectId = (ushort)GetRandomValue(0, Effects.MonsterEffectsList.Count);
+                        cardConstant.EffectId = (ushort)GetRandomValue(0, DataAccess.MonsterEffectsCount);
                         cardChanges.Properties.Effect = Effects.MonsterEffectOwners.ElementAt(cardConstant.EffectId).Value.Current;
                         StringEditor.StringTable[index] = originalEffectTexts[Effects.MonsterEffectOwners.ElementAt(cardConstant.EffectId).Key + StringEditor.CardEffectTextOffsetStart];
                     }

@@ -91,6 +91,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bSandBoxMode;
     [JsonInclude] public bool bExodiaFromHand;
     [JsonInclude] public bool bUnifiedEffects;
+    [JsonInclude] public bool bExtendedMonsterEffects;
     bool unifiedEffectsOutdated;
     [JsonInclude] public bool bRitualVariableSacrifices;
     [JsonInclude] public bool bOnDemandCardArt;
@@ -879,7 +880,10 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.SetTooltip("Exodia's win condition works from Hand, not on the Field");
         }
 
-        ImGui.Checkbox("[Duel / Ext] Unified Monster and Magic Effects", ref bUnifiedEffects);
+        if (ImGui.Checkbox("[Duel / Ext] Unified Monster and Magic Effects", ref bUnifiedEffects))
+        {
+            EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
+        }
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Lets monster effect slots use magic effects (work in progress).\nFlip, Nature and Destruction slots can run spell effects; per-effect overrides (animation,\nexclude self, resolve as spell); steal turn count; Flip Alter LP with Scope Enemy deals damage.");
@@ -889,6 +893,19 @@ public class GameplayPatchesWindow : IImGuiWindow
             ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
             ImGui.TextWrapped("This ISO has an older Unified Effects build. Apply the patches to update it (effect overrides are kept).");
             ImGui.PopStyleColor();
+        }
+
+        if (ImGui.Checkbox($"[Duel / Ext] Extended monster effects ({DataAccess.MonsterEffectsTotalCount} rows)", ref bExtendedMonsterEffects))
+        {
+            if (!ExtendedMonsterEffects.SetEditorRows(bExtendedMonsterEffects))
+            {
+                bExtendedMonsterEffects = true;
+            }
+        }
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"Adds monster effect rows {DataAccess.MonsterEffectsCount}-{DataAccess.MonsterEffectsTotalCount - 1} " +
+                             "(empty at first) for monster cards to use.\nRows 0-255 stay where they are. Needs the SLUS Extension.");
         }
         
         ImGui.Checkbox("[Duel] Rituals can require 1-3 sacrifices", ref bRitualVariableSacrifices);
@@ -1196,10 +1213,10 @@ public class GameplayPatchesWindow : IImGuiWindow
         bSandBoxMode = new SandboxModePatch().IsApplied();
         bExodiaFromHand = new ExodiaFromHand().IsApplied();
         bUnifiedEffects = new UnifiedEffects().IsApplied();
-        // An older build in the ISO counts as on: the next apply writes this build over it
         unifiedEffectsOutdated = !bUnifiedEffects && new UnifiedEffects().IsOutdated();
         bUnifiedEffects |= unifiedEffectsOutdated;
         EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
+        bExtendedMonsterEffects = new ExtendedMonsterEffects().IsApplied();
         bOnDemandCardArt = new OnDemandCardArt().IsApplied();
         bRitualVariableSacrifices = new RitualVariableSacrifices().IsApplied();
         bInvertMonsterBattleWithButtonPress = new InvertMonsterBattleWithButtonPress().IsApplied();
@@ -1605,6 +1622,8 @@ public class GameplayPatchesWindow : IImGuiWindow
         new ExodiaFromHand().ApplyOrRemove(bExodiaFromHand);
         new UnifiedEffects().ApplyOrRemove(bUnifiedEffects);
         unifiedEffectsOutdated = false;
+        new ExtendedMonsterEffects().ApplyOrRemove(bExtendedMonsterEffects);
+        bExtendedMonsterEffects = ExtendedMonsterEffects.Enabled;
         new OnDemandCardArt().ApplyOrRemove(bOnDemandCardArt);
         new RitualVariableSacrifices().ApplyOrRemove(bRitualVariableSacrifices);
         if (!bSlusExtension)
@@ -2246,7 +2265,7 @@ public class GameplayPatchesWindow : IImGuiWindow
 
     public bool IsUsingSlusExtensionMods()
     {
-        return bUnifiedEffects || bUserToggledSlusExtension;
+        return bUnifiedEffects || bExtendedMonsterEffects || bUserToggledSlusExtension;
     }
 
     public bool IsUsingFastIntroMods()
@@ -2282,7 +2301,15 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bSandBoxMode", out e)) bSandBoxMode = e.GetBoolean();
         if (root.TryGetProperty("bInvertMonsterBattleWithButtonPress", out e)) bInvertMonsterBattleWithButtonPress = e.GetBoolean();
         if (root.TryGetProperty("bExodiaFromHand", out e)) bExodiaFromHand = e.GetBoolean();
-        if (root.TryGetProperty("bUnifiedEffects", out e)) bUnifiedEffects = e.GetBoolean();
+        if (root.TryGetProperty("bUnifiedEffects", out e))
+        {
+            bUnifiedEffects = e.GetBoolean();
+            EffectCapabilities.UnifiedEffectsApplied = bUnifiedEffects;
+        }
+        if (root.TryGetProperty("bExtendedMonsterEffects", out e) && !ExtendedMonsterEffects.SetEditorRows(bExtendedMonsterEffects = e.GetBoolean()))
+        {
+            bExtendedMonsterEffects = true;
+        }
         if (root.TryGetProperty("bOnDemandCardArt", out e)) bOnDemandCardArt = e.GetBoolean();
         if (root.TryGetProperty("bRitualVariableSacrifices", out e)) bRitualVariableSacrifices = e.GetBoolean();
         if (root.TryGetProperty("bCustomResources", out e)) bCustomResources = e.GetBoolean();

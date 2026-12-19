@@ -115,7 +115,7 @@ public class CardDataDiffChecker : IDiffChecker<CardConstSnapshot>
                     }
                     else
                     {
-                        oldEffectName = Effects.MonsterEffectOwners.ElementAt(oldCard.EffectId).Value.Current;
+                        oldEffectName = Effects.MonsterEffectOwnerName(oldCard.EffectId);
                     }
 
                     string currentEffectName;
@@ -125,7 +125,7 @@ public class CardDataDiffChecker : IDiffChecker<CardConstSnapshot>
                     }
                     else
                     {
-                        currentEffectName = Effects.MonsterEffectOwners.ElementAt(currentCard.EffectId).Value.Current;
+                        currentEffectName = Effects.MonsterEffectOwnerName(currentCard.EffectId);
                     }
                     ChangelogManager.Check("  Effect ID:", oldEffectName, currentEffectName, effectDiffs);
 

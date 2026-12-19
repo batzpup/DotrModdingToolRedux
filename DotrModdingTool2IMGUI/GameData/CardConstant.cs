@@ -247,7 +247,7 @@ public class CardConstant
         get { return this.effectId; }
         set
         {
-            if (value >= 0 && value <= 255)
+            if (value < DataAccess.MonsterEffectsTotalCount)
             {
                 effectId = value;
             }

@@ -45,6 +45,7 @@ public class DataAccess
     public const int EffectByteCount = 8;
     public const int MonsterEffectsOffset = 0x2C9DF0 - IsoSlusRamOffset;
     public const int MonsterEffectsCount = 256;
+    public const int MonsterEffectsTotalCount = 400;
     public const int MonsterEffectsTypeCount = 5;
 
     public const int MagicEffectsOffset = 0x2CC5F0 - IsoSlusRamOffset;
@@ -583,6 +584,17 @@ public class DataAccess
             Effects.MonsterEffectsList.Add(monsterEffect);
         }
 
+        bool extendedRows = new ExtendedMonsterEffects().IsApplied();
+        ExtendedMonsterEffects.LoadedFromIso(extendedRows);
+        if (extendedRows)
+        {
+            byte[] extendedBytes = ReadBytes(ExtendedMonsterEffects.Table, ExtendedMonsterEffects.TableByteSize);
+            for (int i = 0; i < ExtendedMonsterEffects.ExtraRows; i++)
+            {
+                Effects.MonsterEffectsList.Add(ExtendedMonsterEffects.RowFromBytes(extendedBytes, i * ExtendedMonsterEffects.RowByteSize));
+            }
+        }
+
         for (int i = 0; i < MagicEffectsCount; i++)
         {
             Span<byte> effectByteSpan = new Span<byte>(magicEffectsBytes, i * 8, 8);
@@ -609,10 +621,18 @@ public class DataAccess
 
     public void SaveEffectData(byte[] monsterEffectBytes, byte[] magicEffectsBytes)
     {
+        int extendedLength = Math.Min(monsterEffectBytes.Length - MonsterEffectsCount * ExtendedMonsterEffects.RowByteSize,
+            ExtendedMonsterEffects.TableByteSize);
+        if (extendedLength > 0 && new ExtendedMonsterEffects().IsApplied())
+        {
+            ApplyPatch(ExtendedMonsterEffects.Table,
+                monsterEffectBytes.AsSpan(MonsterEffectsCount * ExtendedMonsterEffects.RowByteSize, extendedLength).ToArray());
+        }
         lock (FileStreamLock)
         {
+            int vanillaLength = Math.Min(monsterEffectBytes.Length, MonsterEffectsCount * ExtendedMonsterEffects.RowByteSize);
             fileStream.Seek(MonsterEffectsOffset, SeekOrigin.Begin);
-            fileStream.Write(monsterEffectBytes, 0, monsterEffectBytes.Length);
+            fileStream.Write(monsterEffectBytes, 0, vanillaLength);
             fileStream.Flush();
 
             fileStream.Seek(MagicEffectsOffset, SeekOrigin.Begin);
