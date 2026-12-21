@@ -13,7 +13,6 @@ public class MusicEditorWindow : IImGuiWindow
     
     public static MusicEditorWindow Instance;
     
-    //Music
     static int AddCustomMusicPtr = 0x17ac58;
     static int TaTuto_DrawTrapArea = 0x24f800;
 
@@ -34,16 +33,15 @@ public class MusicEditorWindow : IImGuiWindow
     int currentDuelistSelected;
     int currentTrackIndex;
     int currentSlotMusicIndex;
-    int currentDeckEditMusicIndex = DeckEditMusicPatch.DefaultTrack - 1; // 05DeckCreation
+    int currentDeckEditMusicIndex = DeckEditMusicPatch.DefaultTrack - 1;
     int playerTrackIndex;
     bool scrollToTrack = true;
     public bool bSaveMusicChanges;
     ImFontPtr font;
     public static Action<bool> OnSaveCustomMusic;
 
-    // Warning Colors with Opacity
-    Vector4 WarningColor = new Vector4(192f / 256f, 100f / 256f,  24f / 256f, 0.80f); //Hex #C06418
-    Vector4 WarningHover = new Vector4(234f / 256f,  96f / 256f,  72f / 256f, 0.92f); //Hex #EA6048
+    Vector4 WarningColor = new Vector4(192f / 256f, 100f / 256f,  24f / 256f, 0.80f);
+    Vector4 WarningHover = new Vector4(234f / 256f,  96f / 256f,  72f / 256f, 0.92f);
     
     #region StringsArrays
 
@@ -143,7 +141,7 @@ public class MusicEditorWindow : IImGuiWindow
     public void LoadMusicFromIso()
     {
         bSaveMusicChanges = new CustomMusicPatch().IsApplied();
-        LoadDefaultMusic(); // don't carry values over from a previously loaded ISO
+        LoadDefaultMusic();
 
         if (bSaveMusicChanges)
         {
@@ -219,18 +217,21 @@ public class MusicEditorWindow : IImGuiWindow
         float leftWidth = avail.X * 2f / 3f;
         float rightWidth = avail.X - leftWidth - spacing;
 
-        // Tabbed editors on the left; the music player on the right persists across tabs
+        float panelsTopScreenY = ImGui.GetCursorScreenPos().Y;
+        float tabContentTopScreenY = panelsTopScreenY;
         if (ImGui.BeginChild("MusicTabsPanel", new Vector2(leftWidth, avail.Y), ImGuiChildFlags.None))
         {
             if (ImGui.BeginTabBar("MusicTabs"))
             {
                 if (ImGui.BeginTabItem("Duelist Music"))
                 {
+                    tabContentTopScreenY = ImGui.GetCursorScreenPos().Y;
                     RenderDuelistMusicTab();
                     ImGui.EndTabItem();
                 }
                 if (ImGui.BeginTabItem("Misc Music"))
                 {
+                    tabContentTopScreenY = ImGui.GetCursorScreenPos().Y;
                     RenderMiscMusicTab();
                     ImGui.EndTabItem();
                 }
@@ -241,9 +242,12 @@ public class MusicEditorWindow : IImGuiWindow
 
         ImGui.SameLine();
 
-        if (ImGui.BeginChild("MusicPlayerPanel", new Vector2(rightWidth, avail.Y), ImGuiChildFlags.Border))
+        float tabBarHeight = tabContentTopScreenY - panelsTopScreenY;
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + tabBarHeight);
+        float playerHeight = avail.Y - tabBarHeight;
+        if (ImGui.BeginChild("MusicPlayerPanel", new Vector2(rightWidth, playerHeight), ImGuiChildFlags.Border))
         {
-            RenderMusicPlayer(avail.Y);
+            RenderMusicPlayer(playerHeight);
         }
         ImGui.EndChild();
 
@@ -506,7 +510,6 @@ public class MusicEditorWindow : IImGuiWindow
         var extractedFiles = new List<(string IsoFile, string PcmPath)>();
         lock (DataAccess.FileStreamLock)
         {
-            // Own read-only handle so extraction doesn't share DataAccess.fileStream's position with other threads
             using FileStream isoStream = new FileStream(DataAccess.Instance.currentIsoPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using CDReader isoFile = new CDReader(isoStream, true);
           
@@ -550,7 +553,7 @@ public class MusicEditorWindow : IImGuiWindow
             using (FileStream fileStream = File.OpenRead(extractedFilePath))
             {
                 string mp3FilePath = Path.Combine(MusicDirectory, Path.GetFileNameWithoutExtension(file) + ".mp3");
-                var desiredBitRate = 0; // ask for lowest available bitrate
+                var desiredBitRate = 0;
                 var pcmReader = new RawSourceWaveStream(fileStream, new WaveFormat(48000, 16, 1));
                 MediaFoundationEncoder.EncodeToMp3(pcmReader, mp3FilePath, desiredBitRate);
             }
@@ -579,7 +582,7 @@ public class MusicEditorWindow : IImGuiWindow
         }
         if (musicTracks[trackNumber].EndsWith("N/A"))
         {
-            return; // unused slot, nothing to play or extract
+            return;
         }
         string selectedMp3FilePath = Path.Combine(MusicDirectory, "00" + musicTracks[trackNumber].Substring(0, 2) + ".mp3");
         if (File.Exists(selectedMp3FilePath))

@@ -152,6 +152,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bMakoHeavyStorm;
     [JsonInclude] public bool bStopPegasusFusion;
     [JsonInclude] public bool bDmkFixRevive;
+    [JsonInclude] public bool bFixAttackLeaderOnCrush;
     [JsonInclude] public bool bDontReviveEquips;
     [JsonInclude] public bool bGiveJoeyReviveMission;
     [JsonInclude] public bool bYugiRaigeki;
@@ -947,6 +948,12 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Fixes an issue where DMK could only Revive from one Graveyard");
         }
+
+        ImGui.Checkbox("[AI] Fix AI not attacking a Deck Leader on Crush", ref bFixAttackLeaderOnCrush);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes AI monsters with 1500+ ATK never attacking a Deck Leader standing on Crush terrain.\nThe attacker does not move onto the Leader's square, so Crush cannot destroy it");
+        }
         
         // Custom Campaign patches for specific AI
         // AI fixes for Yorkists
@@ -1174,6 +1181,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         bMakoHeavyStorm = new AiFixMakoHeavyStorm().IsApplied();
         bStopPegasusFusion = new AiPegasusNoFusions().IsApplied();
         bDmkFixRevive = new AiDMKFixRevive().IsApplied();
+        bFixAttackLeaderOnCrush = new AiFixAttackLeaderOnCrush().IsApplied();
         bDontReviveEquips = new AiVanillaNoReviveEquips().IsApplied();
         bGiveJoeyReviveMission = new AiGiveJoeyReviveMission().IsApplied();
         bYugiRaigeki = new AiFixYugiRaigeki().IsApplied();
@@ -1609,6 +1617,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AiFixGetMaxApAndCtlList().ApplyOrRemove(bFixGetMaxApList);
         new AiFixMakoHeavyStorm().ApplyOrRemove(bMakoHeavyStorm);
         new AiDMKFixRevive().ApplyOrRemove(bDmkFixRevive);
+        new AiFixAttackLeaderOnCrush().ApplyOrRemove(bFixAttackLeaderOnCrush);
         new AiPegasusNoFusions().ApplyOrRemove(bStopPegasusFusion);
         new AiVanillaNoReviveEquips().ApplyOrRemove(bDontReviveEquips);
         new AiGiveJoeyReviveMission().ApplyOrRemove(bGiveJoeyReviveMission);
@@ -2317,6 +2326,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bMakoHeavyStorm", out e)) bMakoHeavyStorm = e.GetBoolean();
         if (root.TryGetProperty("bStopPegasusFusion", out e)) bStopPegasusFusion = e.GetBoolean();
         if (root.TryGetProperty("bDmkFixRevive", out e)) bDmkFixRevive = e.GetBoolean();
+        if (root.TryGetProperty("bFixAttackLeaderOnCrush", out e)) bFixAttackLeaderOnCrush = e.GetBoolean();
         if (root.TryGetProperty("bDontReviveEquips", out e)) bDontReviveEquips = e.GetBoolean();
         if (root.TryGetProperty("bGiveJoeyReviveMission", out e)) bGiveJoeyReviveMission = e.GetBoolean();
         if (root.TryGetProperty("bYugiRaigeki", out e)) bYugiRaigeki = e.GetBoolean();
