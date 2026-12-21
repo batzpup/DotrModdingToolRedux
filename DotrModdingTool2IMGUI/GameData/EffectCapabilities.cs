@@ -76,7 +76,6 @@ public static class EffectCapabilities
     static readonly Dictionary<(EffectContext, EffectId), string> caveats = new Dictionary<(EffectContext, EffectId), string> {
         [(EffectContext.Magic, EffectId.Destruction)] =
             "Destruction with Data Upper 0x12 (row/column) only works on Raigeki and Harpie's Feather Duster; on other cards it fizzles.",
-        [(EffectContext.Magic, EffectId.Ritual)] = "Ritual: the sacrifices and result are set in the Ritual tab.",
         [(EffectContext.MonsterNature, EffectId.MimicDeckLeaderStats)] =
             "Effect 0x52 is never read. Only Shapesnatch copies the leader's stats, hardcoded by card number in Ta_GetParamOfs.",
     };
@@ -282,7 +281,7 @@ public static class EffectCapabilities
         return RunsDestructionProducer(context, effect.EffectId) ? EffectSlot.Destruction : null;
     }
 
-    public static string? Describe(EffectContext context, Effect effect)
+    public static string? Warning(EffectContext context, Effect effect)
     {
         if (BitConverter.ToUInt32(effect.Bytes) == Effect.NoEffect)
         {
@@ -292,49 +291,9 @@ public static class EffectCapabilities
         {
             return caveat;
         }
-        EffectSlot? producer = Producer(context, effect);
-        if (producer == EffectSlot.Flip)
+        if (Producer(context, effect) != null || IsBridged(context, effect.EffectId))
         {
-            return context switch {
-                EffectContext.MonsterAttack => "Resolved as its Flip effect when this monster battles, just before damage (Unified Effects). Battling opponent = the monster it fights. If it teleports either monster or replaces it (Time Wizard), the battle does not happen.",
-                EffectContext.MonsterMovement => "Resolved as its Flip effect after this monster moves (Unified Effects). There is no battling opponent: a Battling opponent target does nothing.",
-                EffectContext.MonsterNature => "Resolved as its Flip effect at the start of each of the owner's turns (Standby Phase) while this monster is face-up (Unified Effects). There is no battling opponent: a Battling opponent target does nothing.",
-                _ => "Resolved as its Flip effect when this monster is destroyed (Unified Effects). Battling opponent = the monster that destroyed it. Time Wizard never replaces, and Teleport Other never moves, this monster or that monster."
-            };
-        }
-        if (producer == EffectSlot.Destruction)
-        {
-            return context switch {
-                EffectContext.MonsterAttack => "Resolved as its Destruction effect when this monster battles, just before damage (Unified Effects). The battle still happens.",
-                EffectContext.MonsterMovement => "Resolved as its Destruction effect after this monster moves (Unified Effects).",
-                EffectContext.MonsterNature => "Resolved as its Destruction effect at the start of each of the owner's turns (Standby Phase) while this monster is face-up (Unified Effects).",
-                _ => "Resolved as its Destruction effect when this monster is flipped face-up (Unified Effects)."
-            };
-        }
-        // 0x1E2220 SzDuel_SetField
-        if (IsBridged(context, effect.EffectId) && effect.EffectId == EffectId.MagicalLab)
-        {
-            return "Resolved as a spell (Unified Effects): swaps the terrain of a random Labyrinth square and this monster's square. The monster stays, now standing on Labyrinth. Nothing happens without a Labyrinth square.";
-        }
-        if (IsBridged(context, effect.EffectId) && context == EffectContext.MonsterDestruction)
-        {
-            return "Resolved as a spell when this monster is destroyed (Unified Effects). It never targets itself; it can hit the monster that destroyed it.";
-        }
-        if (IsBridged(context, effect.EffectId) && context == EffectContext.MonsterNature)
-        {
-            return "Resolved as a spell at the start of each of the owner's turns (Standby Phase) while this monster is face-up (Unified Effects).";
-        }
-        if (IsBridged(context, effect.EffectId) && context == EffectContext.MonsterAttack)
-        {
-            return "Resolved as a spell when this monster battles, just before damage (Unified Effects). Battling opponent = the monster it fights. If it removes or takes either monster, the battle does not happen.";
-        }
-        if (IsBridged(context, effect.EffectId) && context == EffectContext.MonsterMovement)
-        {
-            return "Resolved as a spell after this monster moves (Unified Effects). A graveyard or target pick only works when the move ends in an attack.";
-        }
-        if (IsBridged(context, effect.EffectId))
-        {
-            return "Resolved as a spell by the Unified Monster and Magic Effects patch. The monster is included in its own targets when the target settings match it.";
+            return null;
         }
         switch (GetSupport(context, effect))
         {

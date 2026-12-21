@@ -22,6 +22,8 @@ public readonly record struct EffectEntryContext(EffectId Id, SearchMode Mode, i
 
     public bool StatusEngine { get; init; }
 
+    public bool Engine { get; init; }
+
     public bool ExcludeSelf { get; init; }
 
     public int StealTurns { get; init; } = -1;
@@ -32,7 +34,8 @@ public readonly record struct EffectEntryContext(EffectId Id, SearchMode Mode, i
     {
         return new EffectEntryContext((EffectId)effect.Bytes[1], (SearchMode)(effect.Bytes[0] & 0x3F), effect.Bytes[0] >> 6,
             effect.EffectDataLower, effect.EffectDataUpper, slot) {
-            ReadsAs = EffectTargets.ReadsAs(slot, effect), StatusEngine = EffectTargets.NeedsStatusEngine(slot, effect)
+            ReadsAs = EffectTargets.ReadsAs(slot, effect), StatusEngine = EffectTargets.NeedsStatusEngine(slot, effect),
+            Engine = EffectTargets.NeedsEngine(slot, effect)
         };
     }
 }
@@ -262,7 +265,7 @@ public static class EffectParameterInfo
 
     static Param? EngineValue(EffectEntryContext c)
     {
-        if (!c.StatusEngine && !EffectTargets.NeedsEngine(c.Slot, c.Id, (byte)c.Mode))
+        if (!c.Engine)
         {
             return null;
         }

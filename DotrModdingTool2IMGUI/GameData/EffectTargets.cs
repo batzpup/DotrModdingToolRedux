@@ -161,15 +161,21 @@ public static class EffectTargets
             "Target = card class, scope = whose graveyard. Spells from your / both graveyards: native; Monsters, All cards or " +
             "the enemy graveyard: as the spell. Only on the owner's turn; the card goes next to the leader"),
         [new SlotEffect(EffectSlot.Flip, EffectId.ReturnToDeck)] = Cards(Join(CardModes, new[] { BattlingOpponent, SelfMode }),
-            "Battling opponent / this card: native. Any other target returns those cards to the deck, as the spell"),
-        [new SlotEffect(EffectSlot.Flip, EffectId.Teleport)] = Cards(Join(CardModes, new[] { Leader }), "Not read when this card teleports itself"),
+            "Battling opponent / this card: native Flip, only that one card goes back. Any other target runs as the spell " +
+            "(Unified Effects): every matching card on the chosen sides goes back, and the Target Engine targets (ATK / DEF " +
+            "X, Female, card number, random) are offered"),
+        [new SlotEffect(EffectSlot.Flip, EffectId.Teleport)] = Cards(Join(CardModes, new[] { Leader, BattlingOpponent }),
+            "Not read when this card teleports itself. Battling opponent = the monster it battles (only when flipped in a battle)"),
         [new SlotEffect(EffectSlot.Destruction, EffectId.AlterLifePoints)] = new TargetSpec(TargetKind.Player, new byte[] { NoCardTarget, PerOpponentCard }, OwnOrEnemy,
             "Whose LP changes; target 0x32 = amount per enemy card (as the spell)"),
         [new SlotEffect(EffectSlot.Destruction, EffectId.Revive)] = new TargetSpec(TargetKind.Special, new byte[] { SelfMode, 0x1D, 0x1E, 0x1F }, AnySide,
             "This card: it revives itself (native). Monsters / Spells / All cards: the player picks that class from the graveyard " +
             "set by the scope, as the spell (only on the owner's turn; the card goes next to the leader)"),
-        [new SlotEffect(EffectSlot.Destruction, EffectId.ReturnToDeck)] = Cards(Join(CardModes, new[] { SelfMode }),
-            "This card: back to the deck (native). Any other target returns those cards to the deck, as the spell"),
+        [new SlotEffect(EffectSlot.Destruction, EffectId.ReturnToDeck)] = Cards(Join(CardModes, new[] { SelfMode, BattlingOpponent }),
+            "This card: native, only this card goes back. Battling opponent = the monster that destroyed it. Any other " +
+            "target runs as the spell (Unified Effects): every " +
+            "matching card on the chosen sides goes back, and the Target Engine targets (ATK / DEF X, Female, card number, " +
+            "random) are offered"),
         [new SlotEffect(EffectSlot.Nature, EffectId.AlterLifePoints)] = new TargetSpec(TargetKind.Player, new byte[] { NoCardTarget, PerOpponentCard }, OwnOrEnemy,
             "Own side: you gain LP each Standby (native). Enemy side or target 0x32 (amount per enemy card): as the spell each Standby"),
         [new SlotEffect(EffectSlot.Attack, EffectId.AlterLifePoints)] = new TargetSpec(TargetKind.Player, new byte[] { NoCardTarget, PerOpponentCard }, OwnOrEnemy,
@@ -201,9 +207,23 @@ public static class EffectTargets
             { Slot: EffectSlot.Destruction, Id: EffectId.AlterLifePoints } => mode == PerOpponentCard,
             { Slot: EffectSlot.Destruction, Id: EffectId.Revive or EffectId.ReturnToDeck } => mode != SelfMode,
             { Slot: EffectSlot.Nature, Id: EffectId.AlterLifePoints } => scope == 2 || mode == PerOpponentCard,
-            _ => false
+            _ => engineRoutes.TryGetValue(new SlotEffect(slot, effect.EffectId), out byte[]? modes) && Array.IndexOf(modes, (byte)mode) >= 0
         };
     }
+
+    static readonly byte[] EngineOnly = { CardNumber, 0x24, 0x25, 0x37, 0x39, 0x3A, 0x31, RandomNotSelf, SelfMode };
+    static readonly byte[] EngineOnlyNumbered = { 0x31, RandomNotSelf, SelfMode };
+
+    // 0x263930 Ta_Manage_ActEfc; 0x2517D0 Ta_Manage_DestructionEfc
+    static readonly Dictionary<SlotEffect, byte[]> engineRoutes = new Dictionary<SlotEffect, byte[]> {
+        [new SlotEffect(EffectSlot.Flip, EffectId.APDPBuff)] = EngineOnlyNumbered,
+        [new SlotEffect(EffectSlot.Flip, EffectId.Flip)] = EngineOnlyNumbered,
+        [new SlotEffect(EffectSlot.Flip, EffectId.SetSpellbindTimer)] = EngineOnly,
+        [new SlotEffect(EffectSlot.Flip, EffectId.RevealTypes)] = EngineOnly,
+        [new SlotEffect(EffectSlot.Flip, EffectId.ShiftPosition)] = EngineOnly,
+        [new SlotEffect(EffectSlot.Flip, EffectId.TransformCardKind)] = EngineOnly,
+        [new SlotEffect(EffectSlot.Destruction, EffectId.SetSpellbindTimer)] = EngineOnly,
+    };
 
     static readonly TargetSpec ByCard = Hidden(TargetKind.Rule, "Set by the card: the game does not read Target or scope here");
 
@@ -234,8 +254,11 @@ public static class EffectTargets
     {
         return EngineCapable(slot, effect.EffectId) ||
                EffectCapabilities.UnifiedEffectsApplied && Array.IndexOf(EngineIds, effect.EffectId) >= 0 &&
-               EffectOverrides.HasSpellSemantics(entry, slot, effect.EffectId);
+               (EffectOverrides.HasSpellSemantics(entry, slot, effect.EffectId) || RoutesWithTarget(slot, effect));
     }
+
+    static bool RoutesWithTarget(EffectSlot slot, Effect effect) =>
+        Routes(slot, effect) && effect.EffectDataUpper != (int)SearchArea.TenRandomSpots;
 
     static byte[] EngineModesFor(EffectSlot slot) => slot == EffectSlot.Magic ? EngineModes : Join(EngineModes, new[] { SelfMode });
 
@@ -279,11 +302,6 @@ public static class EffectTargets
             EffectId.GrantImmunityToSpells => !(scope == 3 && mode == (byte)SearchMode.Dragon),
             _ => Array.IndexOf(NatureStatModes, mode) < 0
         };
-    }
-
-    public static bool NeedsEngine(EffectSlot slot, EffectId id, byte mode)
-    {
-        return EngineCapable(slot, id) && Array.IndexOf(EngineModesFor(slot), mode) >= 0;
     }
 
     public static bool ThresholdInLower(EffectId id) => id is EffectId.Destruction or EffectId.Teleport;
@@ -335,6 +353,16 @@ public static class EffectTargets
         if (spec.Modes != null && EngineCapable(slot, effect, entry))
         {
             spec = spec with { Modes = Join(spec.Modes, EngineModesFor(slot)) };
+        }
+        if (spec.Modes != null && engineRoutes.TryGetValue(new SlotEffect(slot, effect.EffectId), out byte[]? engineModes) &&
+            EffectCapabilities.UnifiedEffectsApplied)
+        {
+            string names = engineModes == EngineOnly ? "card number, ATK / DEF X, Female, random, this card" : "Female, random, this card";
+            spec = spec with {
+                Modes = Join(spec.Modes, engineModes),
+                Hint = JoinHints(spec.Hint, $"Native: the other targets. {names}: runs as the spell (Unified Effects), with " +
+                                            "spell targeting and animation")
+            };
         }
         return spec;
     }

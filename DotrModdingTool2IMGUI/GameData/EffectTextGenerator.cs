@@ -91,7 +91,8 @@ public static class EffectTextGenerator
                 {
                     continue;
                 }
-                if (slot == (int)Slot.Flip && !IsEmpty(effects[(int)Slot.Nature]) && effects[(int)Slot.Nature].Bytes.SequenceEqual(effect.Bytes))
+                if (slot == (int)Slot.Flip && effect.EffectId is EffectId.Transform or EffectId.DestroyCardAfterTimer &&
+                    effects[(int)Slot.Nature].Bytes.SequenceEqual(effect.Bytes))
                 {
                     continue;
                 }

@@ -10,8 +10,6 @@ public class EffectOverrideEntry
     public bool SpellSemantics;
     public bool ExcludeSelf;
     public byte Class;
-    public bool EngineTargets;
-    public bool ThresholdInLower;
 
     public bool FiresEachStandby
     {
@@ -21,12 +19,11 @@ public class EffectOverrideEntry
 
     public ushort Key => (ushort)((Row & 0xFF) | (Slot << 8) | (IsMagic ? 0x1000 : 0) | ((Row >> 8) << 13));
 
-    public bool IsDefault => Animation == EffectOverrides.NoAnimation && !SpellSemantics && !ExcludeSelf && Class == 0 && !EngineTargets && !ThresholdInLower;
+    public bool IsDefault => Animation == EffectOverrides.NoAnimation && !SpellSemantics && !ExcludeSelf && Class == 0;
 
     public uint ToWord()
     {
-        return Key | (uint)(Animation << 16) | (SpellSemantics ? 1u << 24 : 0) | (ExcludeSelf ? 1u << 25 : 0) | (uint)((Class & 3) << 26) |
-            (EngineTargets ? 1u << 28 : 0) | (ThresholdInLower ? 1u << 29 : 0);
+        return Key | (uint)(Animation << 16) | (SpellSemantics ? 1u << 24 : 0) | (ExcludeSelf ? 1u << 25 : 0) | (uint)((Class & 3) << 26);
     }
 
     public static EffectOverrideEntry? FromWord(uint word)
@@ -47,9 +44,7 @@ public class EffectOverrideEntry
             Animation = (byte)(word >> 16),
             SpellSemantics = (word & (1u << 24)) != 0,
             ExcludeSelf = (word & (1u << 25)) != 0,
-            Class = (byte)((word >> 26) & 3),
-            EngineTargets = (word & (1u << 28)) != 0,
-            ThresholdInLower = (word & (1u << 29)) != 0
+            Class = (byte)((word >> 26) & 3)
         };
     }
 }
@@ -220,42 +215,6 @@ public static class EffectOverrides
         return entry;
     }
 
-    public static void SyncEngineBits()
-    {
-        foreach (EffectOverrideEntry e in Entries)
-        {
-            e.EngineTargets = e.ThresholdInLower = false;
-        }
-        for (int row = 0; row < Effects.MonsterEffectsList.Count && row < DataAccess.MonsterEffectsTotalCount; row++)
-        {
-            Effect[] slots = Effects.MonsterEffectsList[row].Effects;
-            for (int slot = 0; slot < slots.Length && slot <= (int)EffectSlot.Destruction; slot++)
-            {
-                SetEngineBits(false, row, slot, (EffectSlot)slot, slots[slot]);
-            }
-        }
-        for (int row = 0; row < Effects.NonMonsterEffectsList.Count && row < 256; row++)
-        {
-            SetEngineBits(true, row, 0, EffectTargets.MagicRowSlot(row), Effects.NonMonsterEffectsList[row]);
-        }
-        Prune();
-    }
-
-    static void SetEngineBits(bool isMagic, int row, int slot, EffectSlot effectSlot, Effect effect)
-    {
-        if (!EffectTargets.NeedsEngine(effectSlot, effect))
-        {
-            return;
-        }
-        if (Find(isMagic, row, slot) == null && Entries.Count >= MaxEntries)
-        {
-            return;
-        }
-        EffectOverrideEntry entry = GetOrCreate(isMagic, row, slot);
-        entry.EngineTargets = true;
-        entry.ThresholdInLower = EffectTargets.ThresholdInLower(effect.EffectId);
-    }
-
     public static void Prune()
     {
         Entries.RemoveAll(e => e.IsDefault);
@@ -263,7 +222,6 @@ public static class EffectOverrides
 
     public static byte[] ToBytes()
     {
-        SyncEngineBits();
         byte[] bytes = new byte[ByteSize];
         int count = Math.Min(Entries.Count, MaxEntries);
         for (int i = 0; i < count; i++)
@@ -284,6 +242,7 @@ public static class EffectOverrides
             if (word == Terminator)
             {
                 Entries = parsed;
+                Prune();
                 return;
             }
             EffectOverrideEntry? entry = EffectOverrideEntry.FromWord(word);

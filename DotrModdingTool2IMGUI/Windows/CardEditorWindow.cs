@@ -62,7 +62,6 @@ class CardEditorWindow : IImGuiWindow
     Dictionary<int, string>? allTextBeforeGenerate;
     bool showEditEffectWarning = true;
 
-    string currentMonsterEffectText = String.Empty;
     bool showMonsterEditNote = true;
 
     SearchMode[] ritualSearchModes = RitualData.SacrificeSearchModes.Keys.ToArray();
@@ -1212,17 +1211,9 @@ class CardEditorWindow : IImGuiWindow
 
             if (ImGui.BeginTabItem("Edit Monster Effect Table"))
             {
-                if (currentMonsterEffectText == String.Empty)
+                if (monsterEffectTableEditorIndex >= Effects.MonsterEffectsList.Count)
                 {
-                    foreach (var monster in CardConstant.Monsters)
-                    {
-                        if (monster.EffectId == monsterEffectTableEditorIndex)
-                        {
-                            currentMonsterEffectText = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + monster.Index];
-                            break;
-                        }
-
-                    }
+                    monsterEffectTableEditorIndex = Effects.MonsterEffectsList.Count - 1;
                 }
 
 
@@ -1253,18 +1244,10 @@ class CardEditorWindow : IImGuiWindow
                     {
                         monsterEffectTableEditorIndex = 0;
                     }
-                    foreach (var monster in CardConstant.Monsters)
-                    {
-                        if (monster.EffectId == monsterEffectTableEditorIndex)
-                        {
-                            currentMonsterEffectText = StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + monster.Index];
-                            break;
-                        }
-
-                    }
                 }
+                CardConstant? effectOwner = CardConstant.Monsters.FirstOrDefault(monster => monster.EffectId == monsterEffectTableEditorIndex);
                 ImGui.Text("Current Text:");
-                ImGui.Text(currentMonsterEffectText);
+                ImGui.Text(effectOwner == null ? String.Empty : StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + effectOwner.Index]);
                 for (int monsterEffectIndex = 0; monsterEffectIndex < 5; monsterEffectIndex++)
                 {
                     currentMonsterEffectDataUpper[monsterEffectIndex] = (int)Effects.MonsterEffectsList[monsterEffectTableEditorIndex]
@@ -1762,13 +1745,12 @@ class CardEditorWindow : IImGuiWindow
 
     static void DrawEffectSupportNote(EffectContext context, Effect effect)
     {
-        string? note = EffectCapabilities.Describe(context, effect);
+        string? note = EffectCapabilities.Warning(context, effect);
         if (note == null)
         {
             return;
         }
-        Color colour = EffectCapabilities.GetSupport(context, effect) == EffectSupport.NotHandled ? Color.OrangeRed : Color.Gray;
-        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(colour).value);
+        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.OrangeRed).value);
         ImGui.TextWrapped(note);
         ImGui.PopStyleColor();
     }
