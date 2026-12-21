@@ -123,6 +123,7 @@ public class EditorWindow
         Updater.NeedsUpdate += HandleNeedsUpdate;
         //IS here so you can open an iso before the updater gives you a result
         Disabled = true;
+        Updater.UpdateCheckFailed += message => _modalPopup.Show(message, "Update");
         _modalPopup.Show($"Checking for updates",
             "Updater", null, ImGuiModalPopup.ShowType.NoButton);
         Task.Run(async () =>
