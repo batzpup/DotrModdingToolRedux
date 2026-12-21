@@ -137,6 +137,9 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bTerrainAgreement;
     [JsonInclude] public TerrainAgreement[] terrainAgreements = TerrainAgreementPatch.Vanilla();
 
+    [JsonInclude] public bool bLeaderTerrainChange;
+    [JsonInclude] public Terrain[] leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
+
     [JsonInclude] public int maxCardLimitInDeck;
     [JsonInclude] public int defaultZoom = 200; // !!! ??? UNUSED ; probably not 200
     #endregion
@@ -157,6 +160,7 @@ public class GameplayPatchesWindow : IImGuiWindow
     [JsonInclude] public bool bFixChangeOfHeartTarget;
     [JsonInclude] public bool bFixYugiBrainControl;
     [JsonInclude] public bool bFixReviveSelection;
+    [JsonInclude] public bool bFixAttackLeaderOnCrush;
     [JsonInclude] public bool bDontReviveEquips;
     [JsonInclude] public bool bGiveJoeyReviveMission;
     [JsonInclude] public bool bYugiRaigeki;
@@ -1009,6 +1013,12 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Fixes AI reviving the wrong card when its target is 16th or later in the Graveyard list (all AIs)");
         }
+
+        ImGui.Checkbox("[AI] Fix AI not attacking a Deck Leader on Crush", ref bFixAttackLeaderOnCrush);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Fixes AI monsters with 1500+ ATK never attacking a Deck Leader standing on Crush terrain.\nThe attacker does not move onto the Leader's square, so Crush cannot destroy it");
+        }
         
         // Custom Campaign patches for specific AI
         // AI fixes for Yorkists
@@ -1116,6 +1126,17 @@ public class GameplayPatchesWindow : IImGuiWindow
         {
             ImGui.SetTooltip("If a Deck Leader with the Terrain Change Leader Ability is \n" +
                              "Strong on TOON, its Ability will create TOON Terrain instead");
+        }
+
+        ImGui.Checkbox("[Leader] Customise Terrain Change Leader Ability", ref bLeaderTerrainChange);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Choose which Terrain the Terrain Change Leader Ability creates for each monster kind.\n" +
+                             "Toon Leaders still create TOON Terrain if that patch is enabled.");
+        }
+        if (bLeaderTerrainChange)
+        {
+            DrawLeaderTerrainChangeTable();
         }
 
         ImGui.Checkbox("[Leader] Customise type strength/weaken Leader Abilities", ref bLeaderTypeStrength);
@@ -1235,6 +1256,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         bFixChangeOfHeartTarget = new AiRevoltFix().IsApplied();
         bFixYugiBrainControl = new AiFixYugiBrainControl().IsApplied();
         bFixReviveSelection = new AiFixReviveSelection().IsApplied();
+        bFixAttackLeaderOnCrush = new AiFixAttackLeaderOnCrush().IsApplied();
         bDontReviveEquips = new AiVanillaNoReviveEquips().IsApplied();
         bGiveJoeyReviveMission = new AiGiveJoeyReviveMission().IsApplied();
         bYugiRaigeki = new AiFixYugiRaigeki().IsApplied();
@@ -1281,6 +1303,40 @@ public class GameplayPatchesWindow : IImGuiWindow
 
             ImGui.TableSetColumnIndex(2);
             DrawTerrainKindList(t, AgreementState.PoweredDown);
+        }
+        ImGui.EndTable();
+    }
+
+    void DrawLeaderTerrainChangeTable()
+    {
+        if (ImGui.Button("Reset to vanilla##leaderTerrainChange"))
+        {
+            leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
+        }
+
+        ImGuiTableFlags flags = ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp;
+        if (!ImGui.BeginTable("##leaderTerrainChangeTable", 2, flags))
+        {
+            return;
+        }
+        ImGui.TableSetupColumn("Leader kind", ImGuiTableColumnFlags.WidthFixed, 110);
+        ImGui.TableSetupColumn("Changes Terrain to", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableHeadersRow();
+
+        string[] terrainNames = Enum.GetNames<Terrain>();
+        for (int k = 0; k < LeaderTerrainChangePatch.KindCount; k++)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableSetColumnIndex(0);
+            ImGui.Text(CardKind.Kinds[(byte)k]);
+
+            ImGui.TableSetColumnIndex(1);
+            int terrain = (int)leaderTerrainChanges[k];
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.Combo($"##leaderTerrain{k}", ref terrain, terrainNames, terrainNames.Length))
+            {
+                leaderTerrainChanges[k] = (Terrain)terrain;
+            }
         }
         ImGui.EndTable();
     }
@@ -1433,6 +1489,17 @@ public class GameplayPatchesWindow : IImGuiWindow
         else
         {
             terrainAgreements = TerrainAgreementPatch.Vanilla();
+        }
+
+        LeaderTerrainChangePatch leaderTerrainChangePatch = new LeaderTerrainChangePatch();
+        bLeaderTerrainChange = leaderTerrainChangePatch.IsApplied();
+        if (bLeaderTerrainChange)
+        {
+            leaderTerrainChanges = leaderTerrainChangePatch.ReadFromIso();
+        }
+        else
+        {
+            leaderTerrainChanges = LeaderTerrainChangePatch.Vanilla();
         }
 
         bLeaderTypeStrength = new LeaderTypeStrengthPatch().IsApplied();
@@ -1641,6 +1708,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         new AiRevoltFix().ApplyOrRemove(bFixChangeOfHeartTarget);
         new AiFixYugiBrainControl().ApplyOrRemove(bFixYugiBrainControl);
         new AiFixReviveSelection().ApplyOrRemove(bFixReviveSelection);
+        new AiFixAttackLeaderOnCrush().ApplyOrRemove(bFixAttackLeaderOnCrush);
         new AiPegasusNoFusions().ApplyOrRemove(bStopPegasusFusion);
         new AiVanillaNoReviveEquips().ApplyOrRemove(bDontReviveEquips);
         new AiGiveJoeyReviveMission().ApplyOrRemove(bGiveJoeyReviveMission);
@@ -1845,6 +1913,7 @@ public class GameplayPatchesWindow : IImGuiWindow
             ToLeaderTypeFormula(typeDebuffFlat, typeDebuffPerLevel, typeDebuffCap, typeDebuffFlatValue));
 
         new TerrainAgreementPatch().ApplyOrRemove(bTerrainAgreement, terrainAgreements);
+        new LeaderTerrainChangePatch().ApplyOrRemove(bLeaderTerrainChange, leaderTerrainChanges);
         new CardDeckLimitPatch().ApplyOrRemove(bMaxCardLimitInDeck, maxCardLimitInDeck);
         //new DefaultZoomPatch().ApplyOrRemove(bChangeDefaultZoom, defaultZoom);
     }
@@ -2350,6 +2419,9 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bTerrainAgreement", out e)) bTerrainAgreement = e.GetBoolean();
         if (root.TryGetProperty("terrainAgreements", out e) && e.GetArrayLength() == TerrainAgreementPatch.TerrainCount)
             terrainAgreements = e.Deserialize<TerrainAgreement[]>();
+        if (root.TryGetProperty("bLeaderTerrainChange", out e)) bLeaderTerrainChange = e.GetBoolean();
+        if (root.TryGetProperty("leaderTerrainChanges", out e) && e.GetArrayLength() == LeaderTerrainChangePatch.KindCount)
+            leaderTerrainChanges = e.Deserialize<Terrain[]>();
 
         // -------- CustomSlots --------
         if (root.TryGetProperty("bSaveCustomSlotRewards", out e)) bSaveCustomSlotRewards = e.GetBoolean();
@@ -2364,6 +2436,7 @@ public class GameplayPatchesWindow : IImGuiWindow
         if (root.TryGetProperty("bFixChangeOfHeartTarget", out e)) bFixChangeOfHeartTarget = e.GetBoolean();
         if (root.TryGetProperty("bFixYugiBrainControl", out e)) bFixYugiBrainControl = e.GetBoolean();
         if (root.TryGetProperty("bFixReviveSelection", out e)) bFixReviveSelection = e.GetBoolean();
+        if (root.TryGetProperty("bFixAttackLeaderOnCrush", out e)) bFixAttackLeaderOnCrush = e.GetBoolean();
         if (root.TryGetProperty("bDontReviveEquips", out e)) bDontReviveEquips = e.GetBoolean();
         if (root.TryGetProperty("bGiveJoeyReviveMission", out e)) bGiveJoeyReviveMission = e.GetBoolean();
         if (root.TryGetProperty("bYugiRaigeki", out e)) bYugiRaigeki = e.GetBoolean();
