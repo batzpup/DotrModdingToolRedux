@@ -58,8 +58,8 @@ class CardEditorWindow : IImGuiWindow
 
     ImGuiModalPopup _modalPopup = new ImGuiModalPopup();
     bool allowEffectEditing = false;
-    (int CardIndex, string Text)? textBeforeGenerate;
-    Dictionary<int, string>? allTextBeforeGenerate;
+    public (int CardIndex, string Text)? TextBeforeGenerate;
+    public Dictionary<int, string>? AllTextBeforeGenerate;
     bool showEditEffectWarning = true;
 
     string currentMonsterEffectText = String.Empty;
@@ -369,34 +369,9 @@ class CardEditorWindow : IImGuiWindow
         Vector2 pos = new Vector2((middleWindowSize.X / 2f) - frameImageSize.X / 2f, (middleWindowSize.Y / 2f) - frameImageSize.Y / 2f);
         //pos.X = pos.X + middleWindowSize.X * 0.02f; // 2% ImGui offset quick-fix ; useful if Border is on.
 
-        // Generate All Card Text, centered at the top of the middle panel
-        const string generateAllLabel = "Generate All Card Text";
-        Vector2 generateAllSize = new Vector2(
-            Math.Max(frameImageSize.X * 0.8f, ImGui.CalcTextSize(generateAllLabel).X + ImGui.GetStyle().FramePadding.X * 4),
-            ImGui.GetTextLineHeight() * 2.5f);
-        ImGui.SetCursorPos(new Vector2((middleWindowSize.X - generateAllSize.X) / 2f, ImGui.GetStyle().WindowPadding.Y));
-        if (ImGui.Button(generateAllLabel, generateAllSize))
-        {
-            _modalPopup.Show(
-                "Are you sure?\nThis will edit the text of all cards to reflect their current effects.\nCards marked Exclude from Generate All are left as they are.",
-                "Generate All Card Text", GenerateAllCardText, ImGuiModalPopup.ShowType.YesNo);
-        }
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip("Auto generates the text of every card from its effect data.\nSkips cards marked Exclude from Generate All.");
-        }
-        if (allTextBeforeGenerate != null)
-        {
-            ImGui.SetCursorPosX((middleWindowSize.X - generateAllSize.X) / 2f);
-            if (ImGui.Button("Undo Generate All", new Vector2(generateAllSize.X, 0)))
-            {
-                foreach (var (index, previousText) in allTextBeforeGenerate)
-                {
-                    StringEditor.StringTable[StringEditor.CardEffectTextOffsetStart + index] = previousText;
-                }
-                allTextBeforeGenerate = null;
-            }
-        }
+        
+   
+  
 
         ImGui.SetCursorPos(pos);
         ImGui.Image(cardFrame, frameImageSize);
@@ -879,7 +854,7 @@ class CardEditorWindow : IImGuiWindow
         ImGui.InputTextMultiline("##EffectText", ref text, 200, new Vector2(ImGui.GetContentRegionAvail().X, ImGui.GetTextLineHeight() * 15));
         if (ImGui.Button("Auto Generate"))
         {
-            textBeforeGenerate = (currentCardIndex, text);
+            TextBeforeGenerate = (currentCardIndex, text);
             text = EffectTextGenerator.Generate(currentCardIndex);
         }
         if (ImGui.IsItemHovered())
@@ -896,13 +871,13 @@ class CardEditorWindow : IImGuiWindow
         {
             ImGui.SetTooltip("Generate All Card Text leaves this card's text as it is.\nThe randomiser's Regenerate Card Text option ignores this.");
         }
-        if (textBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex)
+        if (TextBeforeGenerate is { } previous && previous.CardIndex == currentCardIndex)
         {
             ImGui.SameLine();
             if (ImGui.Button("Undo Generate"))
             {
                 text = previous.Text;
-                textBeforeGenerate = null;
+                TextBeforeGenerate = null;
             }
         }
         if (ImGui.Button("Reset"))
@@ -944,26 +919,7 @@ class CardEditorWindow : IImGuiWindow
         scrollToIndex = next;
     }
 
-    void GenerateAllCardText()
-    {
-        var previous = new Dictionary<int, string>();
-        for (int index = 0; index < CardConstant.List.Count; index++)
-        {
-            if (AutoGenExcluder.IsExcluded(index))
-            {
-                continue;
-            }
-            int stringIndex = StringEditor.CardEffectTextOffsetStart + index;
-            string generated = EffectTextGenerator.Generate(index);
-            if (StringEditor.StringTable[stringIndex] != generated)
-            {
-                previous[index] = StringEditor.StringTable[stringIndex];
-                StringEditor.StringTable[stringIndex] = generated;
-            }
-        }
-        allTextBeforeGenerate = previous.Count > 0 ? previous : null;
-        textBeforeGenerate = null;
-    }
+   
 
     void RenderEffects()
     {

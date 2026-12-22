@@ -68,15 +68,14 @@ public class EditorWindow
         FillWidth = true
     };
 
-    TextEffect sppCreditEffect = new TextEffect
-    {
+    TextEffect sppCreditEffect = new TextEffect {
         Source = ColourSource.Gradient,
         Stops = new[]
             { new Vector4(256f / 256f, 72f / 256f, 206f / 256f, 1.00f), new Vector4(218f / 256f, 218f / 256f, 20f / 256f, 1.00f) },
         Speed = 0.480f,
         Spread = 0.078f,
     };
-    
+
     TextEffect woomyEffect = TextEffect.Gradient(GuiColour.LancasterRed.value, GuiColour.YorkistBlue.value) with {
         Wave = WaveShape.Hold,
         Easing = Easing.Smoothstep,
@@ -228,12 +227,12 @@ public class EditorWindow
             disabledTimer += ImGui.GetIO().DeltaTime;
         }
         // Locale Management : Force '.', also get rid of float-irrelevant digits
-        ImGui.Text($"FPS: {(ImGui.GetIO().Framerate).ToString("0.000").Replace(',','.')}");
+        ImGui.Text($"FPS: {(ImGui.GetIO().Framerate).ToString("0.000").Replace(',', '.')}");
         if (DataAccess.Instance.IsIsoLoaded)
         {
             ImGui.PushFont(FontManager.GetBestFitFont("Vanilla Iso"));
             string hash = DataAccess.Instance.CurrentHash;
-            
+
             /* See "Reverting fix for Vanilla Size check, as MD5 is now used in Snapshots."
              * We basically want top priority on "Calculating Hash" now, so we know when to Snapshot.
              * IsVanillaSize remains a legit check. */
@@ -313,7 +312,7 @@ public class EditorWindow
                         ImGui.Text("Saves String changes");
                         ImGui.EndTooltip();
                     }
-                    
+
                     ImGui.Spacing();
 
                     if (ImGui.MenuItem("Save ALL"))
@@ -337,18 +336,18 @@ public class EditorWindow
 
                     ImGui.EndMenu();
                 }
-
-                if (ImGui.MenuItem("Print Passwords"))
+                if (ImGui.MenuItem("Generate All Card Text"))
                 {
-                    if (dataAccess.IsIsoLoaded)
-                    {
-                        PrintPasswords();
-                    }
-                    else
-                    {
-                        _modalPopup.Show("No ISO open to print Passwords from");
-                    }
+                    _modalPopup.Show(
+                        "Are you sure?\nThis will edit the text of all cards to reflect their current effects.\nCards marked Exclude from Generate All are left as they are.",
+                        "Generate All Card Text", GenerateAllCardText, ImGuiModalPopup.ShowType.YesNo);
+
                 }
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip("Auto generates the text of every card from its effect data.\nSkips cards marked Exclude from Generate All.");
+                }
+
 
                 ImGui.Spacing();
 
@@ -409,7 +408,7 @@ public class EditorWindow
                             {
                                 ChangelogManager.NewSnapshot = new ModSnapshot();
                             }
-                            
+
                             // Superfast Changelog time, shrunk beyond 90%.
                             // The older code wasn't truly async - but we honestly no longer even need going async
                             string changelogText =
@@ -611,11 +610,23 @@ public class EditorWindow
                     ImGui.EndMenu();
                 }
 
+                if (ImGui.MenuItem("Print Passwords"))
+                {
+                    if (dataAccess.IsIsoLoaded)
+                    {
+                        PrintPasswords();
+                    }
+                    else
+                    {
+                        _modalPopup.Show("No ISO open to print Passwords from");
+                    }
+                }
+
                 ImGui.EndDisabled();
 
                 ImGui.EndMenu();
             }
-            
+
             ImGui.Spacing();
 
             if (ImGui.BeginMenu("Options"))
@@ -633,7 +644,7 @@ public class EditorWindow
 
                 ImGui.Spacing();
 
-                if (ImGui.MenuItem("Performance Mode", null, ref UserSettings.performanceMode)) 
+                if (ImGui.MenuItem("Performance Mode", null, ref UserSettings.performanceMode))
                 {
                 }
                 if (ImGui.IsItemHovered())
@@ -645,7 +656,7 @@ public class EditorWindow
                 }
 
                 ImGui.Spacing();
-                
+
                 if (ImGui.MenuItem("Use original Strings", null, ref UserSettings.UseDefaultNames))
                 {
                 }
@@ -657,9 +668,9 @@ public class EditorWindow
                     ImGui.Text("Ctrl + D");
                     ImGui.EndTooltip();
                 }
-                
+
                 ImGui.Spacing();
-                
+
                 if (ImGui.MenuItem("Use original Images", null, ref UserSettings.UseOriginalImages))
                 {
                 }
@@ -672,7 +683,7 @@ public class EditorWindow
                 }
 
                 ImGui.Spacing();
-                
+
                 if (ImGui.MenuItem("Auto Changelog", null, ref UserSettings.AutoChangelog))
                 {
                 }
@@ -684,12 +695,12 @@ public class EditorWindow
                     ImGui.Text("Automatically assigns New Snapshots when Saving ISOs");
                     ImGui.EndTooltip();
                 }
-                
+
                 ImGui.EndMenu();
             }
-            
+
             ImGui.Spacing();
-            
+
             if (ImGui.MenuItem("Credits"))
             {
                 isCreditsOpen = true;
@@ -746,7 +757,7 @@ public class EditorWindow
                 {
                     OpenUrl("https://github.com/LordMewtwo73/YGO-DOTR-Text-Editor");
                 }
-                
+
                 ImGui.Separator();
                 ImGui.TextColored(new GuiColour(Color.Cyan).value, "Code Contributors:");
 
@@ -759,20 +770,20 @@ public class EditorWindow
                 {
                     OpenUrl("https://codeberg.org/StarlightPhoenixProject");
                 }
-                
+
                 ImGui.Text("MonoCh");
 
                 ImGui.Text("Blayr");
 
                 ImGui.Separator();
                 ImGui.TextColored(new GuiColour(Color.MediumSpringGreen).value, "Testers:");
-                
+
                 TextRenderer.Text("StarlightPhoenix", sppCreditEffect);
 
                 TextRenderer.Text("Woomy", woomyEffect);
 
                 ImGui.Spacing();
-                
+
                 if (ImGui.Button("Close"))
                 {
                     isCreditsOpen = false;
@@ -1049,7 +1060,7 @@ public class EditorWindow
                 DataAccess.Instance.CurrentHash = String.Empty;
                 LoadDataFromIso();
                 UserSettings.LastIsoPath = Path.GetDirectoryName(isoPath);
-                
+
                 /* Reverting fix for Vanilla Size check, as MD5 is now used in Snapshots,
                  * and Superfast Changelog otherwise would break on custom-sized mods.
                  * Since the latter actually already exist, they are trivially more likely
@@ -1273,5 +1284,28 @@ public class EditorWindow
 
         File.WriteAllText("MonsterEffects.csv", sb.ToString());
         Console.WriteLine("CSV file created successfully.");
+    }
+
+    public void GenerateAllCardText()
+    {
+        var previous = new Dictionary<int, string>();
+        for (int index = 0; index < CardConstant.List.Count; index++)
+        {
+            if (AutoGenExcluder.IsExcluded(index))
+            {
+                continue;
+            }
+            int stringIndex = StringEditor.CardEffectTextOffsetStart + index;
+            string generated = EffectTextGenerator.Generate(index);
+            if (StringEditor.StringTable[stringIndex] != generated)
+            {
+                previous[index] = StringEditor.StringTable[stringIndex];
+                StringEditor.StringTable[stringIndex] = generated;
+            }
+        }
+        //BAD, shouldnt be referencing _Cardeditor window lazy 
+        //TODO sort data ownership out later
+        _cardEditorWindow.AllTextBeforeGenerate = previous.Count > 0 ? previous : null;
+        _cardEditorWindow.TextBeforeGenerate = null;
     }
 }
