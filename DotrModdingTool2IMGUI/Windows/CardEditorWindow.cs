@@ -72,13 +72,22 @@ class CardEditorWindow : IImGuiWindow
     private int? scrollToIndex;
 
     // Image Scaling
-    float imageScale = 2.4f ; // Window can afford a 20% zoom
+    float imageScale = 2.4f; // Window can afford a 20% zoom
     Vector2 cardImageSize;
     Vector2 frameImageSize;
     Vector2 textBoxTopLeftInnerOffsetInPixelsScaled;
     Vector2 innerTextBoxSizeInPixelsScaled;
-    public float getImageScale() { return this.imageScale; }
-    public void setImageScale(float isc) { this.imageScale = isc; }
+
+    public float getImageScale()
+    {
+        return this.imageScale;
+    }
+
+    public void setImageScale(float isc)
+    {
+        this.imageScale = isc;
+    }
+
     public void imageRescale()
     {
         this.cardImageSize.X = 192 * getImageScale();
@@ -90,8 +99,8 @@ class CardEditorWindow : IImGuiWindow
         this.innerTextBoxSizeInPixelsScaled.X = 218 * getImageScale();
         this.innerTextBoxSizeInPixelsScaled.Y = 26 * getImageScale();
     }
-    
-    
+
+
     public CardEditorWindow()
     {
         starImagePtr = ImageHelper.LoadImageImgui($"Images.cardExtras.star.png");
@@ -108,7 +117,7 @@ class CardEditorWindow : IImGuiWindow
         frameImageSize = new Vector2(256 * imageScale, 368 * imageScale);
         textBoxTopLeftInnerOffsetInPixelsScaled = new Vector2(19, 22) * imageScale;
         innerTextBoxSizeInPixelsScaled = new Vector2(218, 26) * imageScale;
-        
+
     }
 
 
@@ -160,22 +169,22 @@ class CardEditorWindow : IImGuiWindow
 
         Vector2 windowPos = ImGui.GetWindowPos();
         Vector2 windowSize = ImGui.GetWindowSize();
-        
+
         // Image Rescale : Linear Min, Base 2.0f on 1920x1080, 20% zoom ; non-zero with WindowMinSize from program.cs
         setImageScale(1.2f * Math.Min(windowSize.X / 960, windowSize.Y / 540));
         imageRescale();
-        
-        
+
+
         _modalPopup.Draw();
         ImGui.BeginChild("LeftThirdPanel", new Vector2(windowSize.X / 3f, windowSize.Y),
             ImGuiChildFlags.Border);
-            
+
         ImGui.Checkbox("Show help", ref showHelpText);
         ImGui.SameLine();
         ImGui.ColorEdit4("Difference highlight colour", ref UserSettings.CardEditorDifferenceHighlightColour,
             ImGuiColorEditFlags.AlphaBar | ImGuiColorEditFlags.NoInputs);
 
-        
+
         if (showHelpText)
         {
             ImGui.PushFont(smallerFont);
@@ -256,7 +265,7 @@ class CardEditorWindow : IImGuiWindow
         {
             FilterAndSort();
         }
-        
+
         Vector4 listBoxBg = ImGui.GetStyle().Colors[(int)ImGuiCol.FrameBg];
         ImGui.PushStyleColor(ImGuiCol.TableRowBg, listBoxBg);
         ImGui.PushStyleColor(ImGuiCol.TableRowBgAlt, listBoxBg);
@@ -265,7 +274,7 @@ class CardEditorWindow : IImGuiWindow
 
         // Guaranteeing minimum vertical size for the Card List Table. Base row height is 36.
         availArea = ImGui.GetContentRegionAvail();
-        if (ImGui.BeginTable("##CardListTable", 2, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg, new Vector2(availArea.X, Math.Max(availArea.Y, 6 * 36 + 9)) ))
+        if (ImGui.BeginTable("##CardListTable", 2, ImGuiTableFlags.ScrollY | ImGuiTableFlags.RowBg, new Vector2(availArea.X, Math.Max(availArea.Y, 6 * 36 + 9))))
         {
             ImGui.TableSetupColumn("##ID", ImGuiTableColumnFlags.WidthFixed, 45);
             ImGui.TableSetupColumn("##Name", ImGuiTableColumnFlags.WidthStretch);
@@ -362,30 +371,30 @@ class CardEditorWindow : IImGuiWindow
 
 
         // ImGuiChildFlags.Border is looking useless - see quick-fix below if using.
-        ImGui.BeginChild("MiddlePanel", new Vector2(windowSize.X / 3, windowSize.Y), ImGuiChildFlags.None /* | ImGuiChildFlags.Border */ );
+        ImGui.BeginChild("MiddlePanel", new Vector2(windowSize.X / 3, windowSize.Y), ImGuiChildFlags.None /* | ImGuiChildFlags.Border */);
 
         // Card Frame, centered in MiddlePanel
         Vector2 middleWindowSize = ImGui.GetContentRegionAvail();
         Vector2 pos = new Vector2((middleWindowSize.X / 2f) - frameImageSize.X / 2f, (middleWindowSize.Y / 2f) - frameImageSize.Y / 2f);
         //pos.X = pos.X + middleWindowSize.X * 0.02f; // 2% ImGui offset quick-fix ; useful if Border is on.
 
-        
-   
-  
+
+
+
 
         ImGui.SetCursorPos(pos);
         ImGui.Image(cardFrame, frameImageSize);
 
         // Card Attribute
         ImGui.SetCursorPos(pos + textBoxTopLeftInnerOffsetInPixelsScaled +
-                                  new Vector2(innerTextBoxSizeInPixelsScaled.X - (28 - 3) * imageScale, 3 * imageScale));
+                           new Vector2(innerTextBoxSizeInPixelsScaled.X - (28 - 3) * imageScale, 3 * imageScale));
         ImGui.Image(GlobalImages.Instance.CardElements[(AttributeVisual)currentCardAttribute], new Vector2(22 * imageScale, 22 * imageScale));
-        
+
         // Card Name
         Vector2 textSize = AutoSizeTextToRect(cardName, innerTextBoxSizeInPixelsScaled - new Vector2(30 * imageScale, 0));
-        Vector2 fixedTextBoxPos = pos + textBoxTopLeftInnerOffsetInPixelsScaled + 
+        Vector2 fixedTextBoxPos = pos + textBoxTopLeftInnerOffsetInPixelsScaled +
                                   new Vector2(4 * imageScale, 0);
-        Vector2 innerTextBoxPos = fixedTextBoxPos + 
+        Vector2 innerTextBoxPos = fixedTextBoxPos +
                                   new Vector2(0, innerTextBoxSizeInPixelsScaled.Y / 2f - textSize.Y / 2f);
         ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(new Vector4(0, 0, 0, 1)));
         ImGui.SetCursorPos(innerTextBoxPos);
@@ -397,19 +406,19 @@ class CardEditorWindow : IImGuiWindow
         for (int i = currentCardConst.Level; i > 0; i--)
         {
             ImGui.SetCursorPos(fixedTextBoxPos + innerTextBoxSizeInPixelsScaled +
-                                  new Vector2((-17 + i * -16) * imageScale, 11 * imageScale));
+                               new Vector2((-17 + i * -16) * imageScale, 11 * imageScale));
             ImGui.Image(starImagePtr, new Vector2(16 * imageScale, 16 * imageScale));
         }
-        
+
         // Stats and Buttons
-        float xTextPadding = imageScale * (25f/12f); // Linear on imageScale, 5.0f at 2.4f
-        float yTextPadding = imageScale * (4f/12f); // Linear on imageScale, 0.8f at 2.4f
+        float xTextPadding = imageScale * (25f / 12f); // Linear on imageScale, 5.0f at 2.4f
+        float yTextPadding = imageScale * (4f / 12f); // Linear on imageScale, 0.8f at 2.4f
         if (currentCardConst.CardKind.isMonster())
         {
             ImGui.PushFont(font);
 
             // Stat and Button size ; yTextPadding 3 times (before ATK, between ATK and DEF, after DEF)
-            Vector2 textStatSize = AutoSizeTextToRect(currentMonsterStatString, new Vector2( 120 * imageScale, ( (46 / 2f) * imageScale - 3f * yTextPadding ) ) );
+            Vector2 textStatSize = AutoSizeTextToRect(currentMonsterStatString, new Vector2(120 * imageScale, ((46 / 2f) * imageScale - 3f * yTextPadding)));
 
             ImGui.PushItemWidth(108 * imageScale - xTextPadding);
             ImGui.PushStyleColor(ImGuiCol.FrameBg, new Vector4(0, 0, 0, 0));
@@ -418,15 +427,15 @@ class CardEditorWindow : IImGuiWindow
             ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.1f, 0.1f, 0.1f, 0.5f));
 
             // ATK
-            ImGui.SetCursorPos(pos + new Vector2( 100 * imageScale + xTextPadding, 301 * imageScale + yTextPadding ));
+            ImGui.SetCursorPos(pos + new Vector2(100 * imageScale + xTextPadding, 301 * imageScale + yTextPadding));
             if (ImGui.InputInt("##attackValue", ref currentMonsterAttack, 100))
             {
                 currentMonsterAttack = Math.Clamp(currentMonsterAttack, 0, 8191);
                 currentCardConst.Attack = (ushort)currentMonsterAttack;
             }
-            
+
             // DEF
-            ImGui.SetCursorPos(pos + new Vector2( 100 * imageScale + xTextPadding, 301 * imageScale + yTextPadding + (textStatSize.Y + yTextPadding) ) );
+            ImGui.SetCursorPos(pos + new Vector2(100 * imageScale + xTextPadding, 301 * imageScale + yTextPadding + (textStatSize.Y + yTextPadding)));
             if (ImGui.InputInt("##defenseValue", ref currentMonsterDefense, 100))
             {
                 currentMonsterDefense = Math.Clamp(currentMonsterDefense, 0, 8191);
@@ -453,20 +462,20 @@ class CardEditorWindow : IImGuiWindow
         ImGui.SetCursorPosX(pos.X + frameImageSize.X + 25);
         ImGui.SetCursorPosY(0);
         ImGui.SetCursorPosX(pos.X + frameImageSize.X + 25);
-		*/
-        
+        */
+
         ImGui.EndChild();
-        
-        
+
+
         ImGui.SameLine();
-        
-        
+
+
         font.Scale = 1f;
         ImGui.PushFont(FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 30));
         ImGui.PushStyleColor(ImGuiCol.TabSelected, new GuiColour(0, 189, 0).value);
         ImGui.PushStyleColor(ImGuiCol.TabHovered, new GuiColour(128, 128, 0).value);
-        
-        ImGui.BeginChild("RightSidePanel", Vector2.Zero, ImGuiChildFlags.Border /*| ImGuiChildFlags.NavFlattened | ImGuiChildFlags.AlwaysAutoResize */ );
+
+        ImGui.BeginChild("RightSidePanel", Vector2.Zero, ImGuiChildFlags.Border /*| ImGuiChildFlags.NavFlattened | ImGuiChildFlags.AlwaysAutoResize */);
 
         if (ImGui.BeginTabBar("CardEditorMode"))
         {
@@ -475,7 +484,7 @@ class CardEditorWindow : IImGuiWindow
                 RenderProperties();
                 ImGui.EndTabItem();
             }
-            
+
             // Monster stuff. Moving Leader Skills to their own Tab.
             // Also, "Enchantments only works for Monsters" -> Restricting tab to Monsters.
             // Separate checks if something ever applies to Spells.
@@ -493,7 +502,7 @@ class CardEditorWindow : IImGuiWindow
                     ImGui.EndTabItem();
                 }
             }
-            
+
             // Powerup stuff
             if (currentCardConst.CardKind.Id / 32 == 2) // Card Pool modding and Boost Glitch Fix aware
             {
@@ -619,17 +628,16 @@ class CardEditorWindow : IImGuiWindow
         ImFontPtr LSHeadFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 32);
         ImFontPtr LSMainFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 28);
         Vector2 LSYPad = new Vector2(0, 10);
-        Dictionary<int, string> LSCat = new Dictionary<int, string>()
-        {
+        Dictionary<int, string> LSCat = new Dictionary<int, string>() {
             // LS ID and Category
             { 0, "Special Abilities" },
             { 4, "Full Range Abilities" },
             { 10, "Support Range Abilities" },
         };
         ImGui.PushFont(LSMainFont);
-        
+
         abilityInstance = CardDeckLeaderAbilities.MonsterAbilities[currentCardIndex];
-        
+
         for (int i = 0; i < DataAccess.CardLeaderAbilityTypeCount; i++)
         {
             // Skip unknown LS - Release
@@ -638,7 +646,7 @@ class CardEditorWindow : IImGuiWindow
                 continue;
             }
             //
-            
+
             // Check for new Category
             foreach (var cat in LSCat)
             {
@@ -648,14 +656,15 @@ class CardEditorWindow : IImGuiWindow
                     if (i > 0)
                     {
                         ImGui.Dummy(LSYPad);
-                    };
+                    }
+                    ;
                     ImGui.PushFont(LSHeadFont);
                     ImGui.Text(cat.Value);
                     ImGui.PopFont();
                     ImGui.Dummy(LSYPad);
                 }
             }
-            
+
             /* Print LS and Skip unknown - Debug
             Console.WriteLine("<LS> " + i + "/" + DataAccess.CardLeaderAbilityTypeCount + ":" + abilityInstance.Abilities[i].Name);
             if (abilityInstance.Abilities[i].Name == "???")
@@ -663,9 +672,9 @@ class CardEditorWindow : IImGuiWindow
                 continue;
             }
             */
-            
+
             currentAbilityRankIndex[i] = abilityInstance.Abilities[i].RankRequired;
-            
+
             ColourMatchFrame(() => !AllSelectedMonsterLeaderAbilityHaveSame(i, c => c.IsEnabled), () =>
             {
                 if (ImGui.RadioButton($"##{abilityInstance.Abilities[i].Name}", abilityInstance.Abilities[i].IsEnabled))
@@ -693,21 +702,23 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.PopTextWrapPos();
                 ImGui.EndTooltip();
             }
-            
+
             ImGui.SameLine();
             ImGui.TextWrapped(abilityInstance.Abilities[i].Name);
-            
+
             if (abilityInstance.Abilities[i].IsEnabled && i >= 2)
             {
                 ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.CornflowerBlue).value);
-                
+
                 // Guarantee some space for the Rank box and avoid stretching it too far
                 float minItemWidth = 60f;
                 float maxItemWidth = 120f;
                 if (ImGui.CalcTextSize("Rank Requirement").X + minItemWidth > ImGui.GetContentRegionAvail().X)
                 {
                     ImGui.Text("Rank");
-                } else {
+                }
+                else
+                {
                     ImGui.Text("Rank Requirement");
                 }
 
@@ -715,7 +726,7 @@ class CardEditorWindow : IImGuiWindow
 
                 ColourMatchFrame(() => !AllSelectedMonsterLeaderAbilityHaveSame(i, c => c.RankRequired), () =>
                 {
-                    ImGui.SetNextItemWidth( Math.Min( Math.Max(ImGui.GetContentRegionAvail().X, minItemWidth), maxItemWidth) );
+                    ImGui.SetNextItemWidth(Math.Min(Math.Max(ImGui.GetContentRegionAvail().X, minItemWidth), maxItemWidth));
                     GlobalImgui.CardEditorCombo($"##RR{i}", ref currentAbilityRankIndex[i], unlockRanksNames, (newValue) =>
                     {
                         foreach (var selectedCardName in selectedCards)
@@ -730,10 +741,10 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.PopStyleColor();
             }
         }
-        
+
         ImGui.PopFont(); // Pop LSMainFont away
     }
-    
+
     void RenderEnchantData()
     {
         ImGuiTableColumnFlags columnFlags = ImGuiTableColumnFlags.WidthStretch;
@@ -747,11 +758,11 @@ class CardEditorWindow : IImGuiWindow
             int currentEnchantId = EnchantData.EnchantIds[currentCardIndex - Card.EquipCardStartIndex];
 
             ImGui.TableSetColumnIndex(0);
-            
+
             ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X / 2f);
             ImGui.Text(EnchantData.GetEnchantIdName(currentEnchantId));
             ImGui.PopItemWidth();
-            
+
             ImGui.TableNextColumn();
 
             ColourMatchFrame(() => !AllSelectedEnchantDataHaveSame(index => EnchantData.EnchantIds[index]), () =>
@@ -778,11 +789,11 @@ class CardEditorWindow : IImGuiWindow
 
             int currentEnchantScore = EnchantData.EnchantScores[currentCardIndex - Card.EquipCardStartIndex];
             ImGui.TableSetColumnIndex(0);
-            
+
             ImGui.PushItemWidth(ImGui.GetContentRegionAvail().X / 2f);
             ImGui.Text(EnchantData.GetEnchantScoreName(currentEnchantScore));
             ImGui.PopItemWidth();
-            
+
             ImGui.TableNextColumn();
 
             ColourMatchFrame(() => !AllSelectedEnchantDataHaveSame(index => EnchantData.EnchantScores[index]), () =>
@@ -892,7 +903,7 @@ class CardEditorWindow : IImGuiWindow
     void HandleCardListArrowKeys()
     {
         if (filteredList.Count == 0 || ImGui.GetIO().WantTextInput
-            || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+                                    || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
         {
             return;
         }
@@ -919,11 +930,16 @@ class CardEditorWindow : IImGuiWindow
         scrollToIndex = next;
     }
 
-   
 
     void RenderEffects()
     {
-        ImGui.TextColored(new GuiColour(Color.Orange).value, "Works but is a WIP");
+        ImGui.PushTextWrapPos(0.0f);
+        ImGui.PushStyleColor(ImGuiCol.Text, new GuiColour(Color.Orange).value);
+        ImGui.TextUnformatted("Works but is a WIP");
+        ImGui.TextUnformatted("Seperate Version of the tool if HEAVY effect modding is of interest due to AI usage");
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
+
         if (ImGui.Checkbox("Allow Effect editing", ref allowEffectEditing))
         {
             if (showEditEffectWarning && allowEffectEditing)
@@ -1613,7 +1629,7 @@ class CardEditorWindow : IImGuiWindow
 
         // Leader Abilities now have their own tab ; we got LOADS of room.
         // Newlining most stuff. In fact, Type fits on 360p ; only Level and DC should SameLine.
-              
+
         /*
         float lineWidth = 0;
         float maxWidth = ImGui.GetContentRegionAvail().X;
@@ -1636,7 +1652,7 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.SameLine();
             }
             */
-            
+
             if (kvp.Key == "DC")
             {
                 ImGui.SameLine();
@@ -1655,7 +1671,7 @@ class CardEditorWindow : IImGuiWindow
                         // Skip on non-Monsters
                         ImGui.Text("Attribute");
                         ImGui.SetNextItemWidth(groupWidth);
-                        
+
                         int count = selectedCards.Count;
                         ColourMatchFrame(() => !AllSelectedCardConstHaveSame(c => c.Attribute), () =>
                         {
@@ -1760,7 +1776,7 @@ class CardEditorWindow : IImGuiWindow
                             }
                         }
                     });
-                    ImGui.Dummy(new Vector2(6,-0.0f)); // Padding X, realigning Y (ImGui hotfix)
+                    ImGui.Dummy(new Vector2(6, -0.0f)); // Padding X, realigning Y (ImGui hotfix)
                     break;
 
                 case "DC":
@@ -1787,7 +1803,7 @@ class CardEditorWindow : IImGuiWindow
             //lineWidth += totalWidth; // Totally bypassing that on Properties
         }
 
-        
+
         // Reusing fonts and Padding from LS ; not Categories
         ImFontPtr LSHeadFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 32);
         ImFontPtr LSMainFont = FontManager.GetFont(FontManager.FontFamily.NotoSansJP, 28);
@@ -1795,8 +1811,8 @@ class CardEditorWindow : IImGuiWindow
         ImGui.Dummy(LSYPad);
         ImGui.PushFont(LSMainFont);
         //float radioButtonSize = ImGui.GetFrameHeight(); // Interesting, but now unused
-        
-        
+
+
         // Special Properties
         /* Future-proofing ; not useful right now, there only is "Strong on TOON". Uncomment when relevant.
         ImGui.PushFont(LSHeadFont);
@@ -1806,7 +1822,7 @@ class CardEditorWindow : IImGuiWindow
         if (currentCardConst.CardKind.isMonster())
         {
             float strongOnToonSize = ImGui.CalcTextSize("Strong on TOON").X + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X;
-            
+
             ColourMatchFrame(() => !AllSelectedMonsterEnchantFlagsHaveSame(49), () =>
             {
                 if (ImGui.RadioButton($"Strong on TOON", MonsterEnchantData.MonsterEnchantDataList[currentCardIndex].Flags[49]))
@@ -1829,16 +1845,16 @@ class CardEditorWindow : IImGuiWindow
         }
 
         ImGui.Dummy(LSYPad);
-        
-        
+
+
         // Card Availability
         ImGui.PushFont(LSHeadFont);
         ImGui.Text("Card Availability");
         ImGui.PopFont();
         ImGui.Dummy(LSYPad);
-        
+
         // Order : Slots, Slot Rares, Reincarnation, Password Option, Password Field ; Newlining everything.
-        
+
         // SLOTS
         ColourMatchFrame(() => !AllSelectedCardConstHaveSame(c => c.AppearsInSlotReels), () =>
         {
@@ -1861,7 +1877,7 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.SetTooltip("Appears in the Graveyard slot machine");
             }
         });
-        
+
         // RARE
         ColourMatchFrame(() => !AllSelectedCardConstHaveSame(c => c.IsRareDrop), () =>
         {
@@ -1884,7 +1900,7 @@ class CardEditorWindow : IImGuiWindow
                 ImGui.SetTooltip("May be obtained when aligning three-in-a-row in Slots");
             }
         });
-        
+
         // REINC
         ColourMatchFrame(() => !AllSelectedCardConstHaveSame(c => c.AppearsInReincarnation), () =>
         {
@@ -1949,7 +1965,7 @@ class CardEditorWindow : IImGuiWindow
         }
         else
         {
-            ImGui.Dummy(new Vector2(0,34)); // May avoid UI issues on very specific setups
+            ImGui.Dummy(new Vector2(0, 34)); // May avoid UI issues on very specific setups
         }
 
         ImGui.PopFont();
