@@ -411,7 +411,8 @@ public static class EffectParameterInfo
             EffectId.APDPReduction => (Unused, new(Role.Points, "ATK/DEF reduction")),
             // 0x263D90 Ta_Manage_ActEfc
             EffectId.Revive => NotRead,
-            EffectId.GrowStatsToValue => (new(Role.SearchMode, "Search mode to copy"), Unused),
+            EffectId.GrowStatsToValue => (new(Role.SearchMode, "Search mode to copy",
+                EffectTargets.GrowStatsSources.Select(m => ((int)m, $"0x{m:X2} {SearchModeName(m)}")).ToArray()), Unused),
             EffectId.SetSpellbindTimer => (Unused, new(Role.Turns, "Spellbind turns (0 = release)")),
             EffectId.Flip => (UpperIsTargetValue(c) ? TargetUpper(c) : Unused, new(Role.Face, "Face")),
             // 0x2646BC Ta_Manage_ActEfc

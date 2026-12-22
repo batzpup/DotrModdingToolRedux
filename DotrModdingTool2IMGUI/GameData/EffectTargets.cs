@@ -38,6 +38,9 @@ public static class EffectTargets
     static readonly byte[] CardModes = Join(TypeModes, new byte[] { 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x34, 0x35, 0x36, 0x3B, 0x3C });
 
 
+    // 0x264604 Ta_Manage_ActEfc
+    public static readonly byte[] GrowStatsSources = Join(CardModes, new[] { BattlingOpponent });
+
     static readonly byte[] CardModesWithNumber = Join(CardModes, new byte[] { CardNumber, 0x24, 0x25, 0x37, 0x39, 0x3A });
 
    
